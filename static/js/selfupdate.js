@@ -73,6 +73,7 @@
   var prog = { cur: 0, target: 0, raf: 0, active: false, lastTs: 0, waiters: [], creep: 0 };
   var progressBusy = false;
   var progressPctShown = -1;
+  var pendingVersionCold = false;
 
   function sleep(ms) { return new Promise(function (resolve) { setTimeout(resolve, ms); }); }
 
@@ -246,6 +247,7 @@
     stopProgressCreep();
     window.__jmUpdatingServer = false;
     window._serverRestarting = false;
+    pendingVersionCold = false;
     var box = $('jmUpdProgress');
     if (box) box.classList.add('err');
     var frozen = prog.cur;
@@ -384,6 +386,7 @@
     stopProgressCreep();
     progressBusy = false;
     busy = false;
+    pendingVersionCold = false;
     setCloseLocked(false);
     var body = $('jmUpdBody');
     if (!body) return;
@@ -554,7 +557,7 @@
   }
 
   /* ---------- 上传 zip ---------- */
-  function uploadZipWithProgress(file, onProgress) {
+  function uploadZipWithProgress(file, onProgress, onUploaded) {
     return new Promise(function (resolve, reject) {
       var xhr = new XMLHttpRequest();
       xhr.open('POST', '/app/update/upload', true);
@@ -564,6 +567,9 @@
         if (e && e.lengthComputable && e.total > 0) {
           try { onProgress(e.loaded / e.total); } catch (err) {}
         }
+      };
+      xhr.upload.onload = function () {
+        try { if (typeof onUploaded === 'function') onUploaded(); } catch (err) {}
       };
       xhr.onload = function () {
         var d = {};
@@ -588,15 +594,25 @@
     renderProgress('正在上传更新包', file.name + ' · ' + fmtSize(file.size), '请保持页面打开，上传完成后会先校验压缩包');
     setProgressTarget(3);
     var lastPct = 3;
+    var validating = false;
+    function markValidating() {
+      if (validating) return;
+      validating = true;
+      setProgressText('正在校验更新包', file.name + ' · ' + fmtSize(file.size), '服务端正在解压并校验文件，请稍候…');
+      setProgressTarget(99);
+      startProgressCreep(99);
+    }
     try {
       var r = await uploadZipWithProgress(file, function (ratio) {
+        if (ratio >= 0.999) { markValidating(); return; }
         var pct = Math.max(3, Math.min(98, ratio * 98));
         if (pct > lastPct) {
           lastPct = pct;
           setProgressTarget(pct);
           setProgressText('正在上传更新包', file.name + ' · ' + fmtSize(file.size));
         }
-      });
+      }, markValidating);
+      stopProgressCreep();
       if (!r.ok || !r.data.ok) {
         showProgressError('上传失败', (r.data && r.data.msg) || ('HTTP ' + r.status), '返回更新面板', function () { renderMain(); });
         return;
@@ -679,13 +695,15 @@
       }
       stopProgressCreep();
       var needRestart = !!r.data.need_restart;
+      pendingVersionCold = (r.data.cold_files || []).indexOf('version.json') >= 0;
       setProgressText('应用完成', needRestart ? '网页文件已更新，后端文件等待重启生效' : '网页文件已更新，马上刷新页面', '');
       setProgressTarget(100);
       await waitProgressAtLeast(100, 3500);
       await sleep(260);
       finishProgressBusy();
       if (!needRestart) {
-        setProgressText('更新完成', '正在刷新页面…', '');
+        pendingVersionCold = false;
+        setProgressText('网页文件已更新', '正在刷新页面…', '');
         await sleep(320);
         location.reload();
         return;
@@ -735,6 +753,8 @@
     try {
       var before = await api('/app/version', undefined, 8000);
       var oldBoot = (before && before.data && before.data.boot_id) || '';
+      var oldBuild = (before && before.data && before.data.build) || '';
+      var needBuildChange = pendingVersionCold && !!oldBuild;
       setProgressText('正在重启服务', '正在关闭旧的后端进程…', '');
       setProgressTarget(18);
       var r = await api('/app/update/restart', {}, 30000);
@@ -745,26 +765,28 @@
       setProgressText('正在重启服务', '服务重启中，正在等待新进程就绪…', '');
       setProgressTarget(28);
       startProgressCreep(93);
-      pollReboot(oldBoot);
+      pollReboot(oldBoot, oldBuild, needBuildChange);
     } catch (e) {
       showProgressError('重启请求失败', String((e && e.message) || e), '返回更新面板', function () { renderMain(); });
     }
   }
 
-  function pollReboot(oldBoot) {
+  function pollReboot(oldBoot, oldBuild, needBuildChange) {
     var started = Date.now();
     var hits = 0;
+    var graceTicks = 0;
     var tick = async function () {
-      if (Date.now() - started > 120000) {
-        showProgressError('重启超时', '等了两分钟服务还没回来。请检查服务日志，或手动重新打开工具箱。', '返回更新面板', function () { renderMain(); });
-        return;
-      }
+      var timeUp = Date.now() - started > 120000;
       try {
         var r = await api('/app/version', undefined, 1500);
         var d = r.data || {};
         if (r.ok && d.boot_id && d.boot_id !== oldBoot) {
           hits++;
           if (hits >= 2) {
+            if (needBuildChange && oldBuild && d.build === oldBuild) {
+              showProgressError('更新没有生效', '服务已重启，但版本号仍是 v' + oldBuild + '。后端文件可能被占用或校验失败，请查看 update_restart.log 后重试。', '返回更新面板', function () { renderMain(); });
+              return;
+            }
             stopProgressCreep();
             setProgressText('更新完成', '服务已重新启动，正在刷新页面…', '');
             setProgressTarget(100);
@@ -783,6 +805,16 @@
           setProgressText('服务已就绪', '正在确认新版本，马上刷新页面…', '');
         }
       } catch (e) {}
+      if (timeUp) {
+        // 休眠/页面冻结恢复后先补探测一次；看到新进程时再给一个确认 tick，不直接误报超时
+        if (hits > 0 && graceTicks < 1) {
+          graceTicks++;
+          setTimeout(tick, 500);
+          return;
+        }
+        showProgressError('重启超时', '等了两分钟服务还没回来。请检查服务日志，或手动重新打开工具箱。', '返回更新面板', function () { renderMain(); });
+        return;
+      }
       setTimeout(tick, 500);
     };
     setTimeout(tick, 500);
