@@ -27,7 +27,7 @@ import zipfile
 from pathlib import Path
 
 from fastapi import APIRouter, File, Request, UploadFile
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 
 logger = logging.getLogger(__name__)
 
@@ -272,6 +272,8 @@ async def get_version(request: Request):
     if not local:
         return {"build": info["build"], "boot_id": info["boot_id"], "started_at": info["started_at"]}
     info["staged_cold"] = staged
+    info["update_state"] = str(state.get("state") or "")
+    info["update_error"] = str(state.get("error") or "")
     return info
 
 
@@ -803,6 +805,150 @@ def _atomic_copy(src: Path, dst: Path, retries: int = 5) -> None:
     except Exception:
         pass
     raise last if last else RuntimeError("替换失败")
+
+
+@router.post("/update/download")
+async def download_update(request: Request):
+    """由本机后端下载 GitHub Release 的 zip 并走与上传相同的校验/暂存流程；用 NDJSON 流回报进度。"""
+    denied = _local_only(request)
+    if denied:
+        return denied
+
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    if not isinstance(body, dict):
+        body = {}
+    zip_url = str(body.get("url") or "").strip()
+    cfg = _read_source_cfg()
+    if not zip_url:
+        repo = cfg["github_repo"]
+        if not repo or not REPO_RE.match(repo):
+            return JSONResponse({"ok": False, "msg": "还没配置更新仓库"}, status_code=400)
+        try:
+            data = await asyncio.to_thread(_github_latest, repo, cfg["github_token"])
+        except GithubError as exc:
+            return JSONResponse({"ok": False, "msg": str(exc)}, status_code=400)
+        for asset in data.get("assets") or []:
+            if isinstance(asset, dict) and str(asset.get("name") or "").lower().endswith(".zip"):
+                zip_url = str(asset.get("browser_download_url") or "").strip()
+                break
+        if not zip_url:
+            return JSONResponse({"ok": False, "msg": "最新 Release 没有 zip 更新包"}, status_code=400)
+    try:
+        from urllib.parse import urlparse
+        u = urlparse(zip_url)
+        if u.scheme != "https" or (u.hostname or "").lower() not in (
+            "github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"
+        ):
+            raise ValueError("更新包地址必须是 GitHub 的 https 地址")
+    except ValueError as exc:
+        return JSONResponse({"ok": False, "msg": str(exc)}, status_code=400)
+
+    def gen():
+        import requests
+        tmp_zip = HOME / (".update-download-" + uuid.uuid4().hex + ".zip")
+        stage_dir = None
+        try:
+            yield json.dumps({"type": "progress", "phase": "download", "percent": 1, "loaded": 0, "total": 0}, ensure_ascii=False) + "\n"
+            headers = {"User-Agent": "JM-Toolbox-Updater", "Accept": "application/octet-stream"}
+            token = cfg.get("github_token") or ""
+            if token:
+                headers["Authorization"] = "Bearer " + token
+            try:
+                resp = requests.get(zip_url, headers=headers, stream=True, timeout=(8, 60), allow_redirects=True)
+            except requests.exceptions.Timeout:
+                raise RuntimeError("下载更新包超时")
+            except requests.exceptions.RequestException as exc:
+                raise RuntimeError("下载更新包失败：%s" % exc)
+            with resp:
+                if resp.status_code == 404:
+                    raise RuntimeError("更新包资产不存在（404），可能已被替换")
+                if resp.status_code != 200:
+                    raise RuntimeError("下载更新包失败：HTTP %s" % resp.status_code)
+                try:
+                    total = int(resp.headers.get("Content-Length") or 0)
+                except Exception:
+                    total = 0
+                if total > MAX_UPLOAD_BYTES:
+                    raise OverflowError
+                loaded = 0
+                last_emit = 0.0
+                with open(tmp_zip, "wb") as out:
+                    for chunk in resp.iter_content(1 << 16):
+                        if not chunk:
+                            continue
+                        loaded += len(chunk)
+                        if loaded > MAX_UPLOAD_BYTES:
+                            raise OverflowError
+                        out.write(chunk)
+                        now = time.time()
+                        if now - last_emit >= 0.08:
+                            last_emit = now
+                            if total > 0:
+                                pct = min(78.0, max(1.0, loaded * 78.0 / total))
+                            else:
+                                pct = min(78.0, max(1.0, loaded * 78.0 / (4 * 1024 * 1024)))
+                            yield json.dumps({"type": "progress", "phase": "download", "percent": round(pct, 1), "loaded": loaded, "total": total}, ensure_ascii=False) + "\n"
+            if not tmp_zip.is_file() or tmp_zip.stat().st_size == 0:
+                raise ValueError("下载的更新包是空的")
+            build = time.strftime("%Y%m%d_%H%M%S")
+            n = 1
+            stage_dir = STAGING_ROOT / ("download-" + build)
+            while stage_dir.exists():
+                n += 1
+                stage_dir = STAGING_ROOT / ("download-%s-%d" % (build, n))
+            yield json.dumps({"type": "progress", "phase": "extract", "percent": 82, "loaded": loaded, "total": total}, ensure_ascii=False) + "\n"
+            STAGING_ROOT.mkdir(parents=True, exist_ok=True)
+            stage_dir.mkdir(parents=True, exist_ok=True)
+            entries = _extract_zip(tmp_zip, stage_dir)
+            if not entries:
+                raise ValueError("压缩包里没有可更新的文件（只收 static/**、plates/**/*.py 和根目录白名单文件）")
+            total_bytes = sum(e["size"] for e in entries)
+            write_state({
+                "state": "staged",
+                "build": build,
+                "stage_dir": str(stage_dir),
+                "staged_at": int(time.time() * 1000),
+                "source": "download",
+                "files": entries,
+                "total_bytes": total_bytes,
+            })
+            logger.info("[自更新] 已下载并暂存 %s，%d 个文件，%d 字节", build, len(entries), total_bytes)
+            yield json.dumps({"type": "progress", "phase": "extract", "percent": 100}, ensure_ascii=False) + "\n"
+            yield json.dumps({"type": "done", "ok": True, "data": {
+                "ok": True,
+                "build": build,
+                "file_count": len(entries),
+                "hot_count": sum(1 for e in entries if e["kind"] == "hot"),
+                "cold_count": sum(1 for e in entries if e["kind"] == "cold"),
+                "total_bytes": total_bytes,
+            }}, ensure_ascii=False) + "\n"
+        except OverflowError:
+            if stage_dir is not None:
+                shutil.rmtree(stage_dir, ignore_errors=True)
+            yield json.dumps({"type": "error", "ok": False, "msg": "更新包超过 80MB，已拒绝并清理"}, ensure_ascii=False) + "\n"
+        except zipfile.BadZipFile:
+            if stage_dir is not None:
+                shutil.rmtree(stage_dir, ignore_errors=True)
+            yield json.dumps({"type": "error", "ok": False, "msg": "不是有效的 zip 文件"}, ensure_ascii=False) + "\n"
+        except ValueError as exc:
+            if stage_dir is not None:
+                shutil.rmtree(stage_dir, ignore_errors=True)
+            yield json.dumps({"type": "error", "ok": False, "msg": str(exc)}, ensure_ascii=False) + "\n"
+        except Exception as exc:
+            if stage_dir is not None:
+                shutil.rmtree(stage_dir, ignore_errors=True)
+            logger.exception("[自更新] 下载/暂存更新包失败")
+            yield json.dumps({"type": "error", "ok": False, "msg": "下载更新失败：%s" % exc}, ensure_ascii=False) + "\n"
+        finally:
+            try:
+                tmp_zip.unlink(missing_ok=True)
+            except Exception:
+                pass
+
+    return StreamingResponse(gen(), media_type="application/x-ndjson")
 
 
 @router.post("/update/apply")

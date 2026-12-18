@@ -74,6 +74,36 @@
   var progressBusy = false;
   var progressPctShown = -1;
   var pendingVersionCold = false;
+  var LS_AUTO = 'jm_upd_auto';
+  var LS_FREQ = 'jm_upd_freq';
+  var LS_READY = 'jm_upd_ready';
+  var LS_CLOSE = 'jm_upd_close_plan';
+  var LS_LAST = 'jm_upd_last_result';
+  var FREQ_OPTIONS = [
+    { m: 15, label: '每 15 分钟' },
+    { m: 30, label: '每 30 分钟' },
+    { m: 60, label: '每 1 小时' },
+    { m: 180, label: '每 3 小时' },
+    { m: 360, label: '每 6 小时' },
+    { m: 720, label: '每 12 小时' },
+    { m: 1440, label: '每 24 小时' }
+  ];
+  var autoEnabled = true;
+  var autoFreqMin = 60;
+  var autoTimer = 0;
+  var autoBusy = false;
+  var autoBackendMissing = false;
+  var prepared = null;
+  var closePlan = null;
+  var pendingInstallMode = null;
+  var preparePromise = null;
+  var lastCheckData = null;
+  var mainWidgetState = 'hidden';
+  var mainWidgetHideTimer = 0;
+  var mainProg = { cur: 0, target: 0, raf: 0, active: false, lastTs: 0, waiters: [] };
+  var mainRingC = 2 * Math.PI * 21;
+  var mainProgPctShown = -1;
+  var mainRingCreep = 0;
 
   function sleep(ms) { return new Promise(function (resolve) { setTimeout(resolve, ms); }); }
 
@@ -271,6 +301,606 @@
     }
   }
 
+  /* ---------- 自动更新、主界面进度与下载暂存 ---------- */
+  function isGuest() { return !!(document.body && document.body.classList.contains('jm-guest')); }
+  function stripV(tag) { tag = String(tag || '').trim(); return /^v/i.test(tag) ? tag.slice(1) : tag; }
+  function normVer(tag) { var t = String(tag || '').trim(); if (!t) return ''; return /^v/i.test(t) ? t : ('v' + t); }
+  function latestTagOf(d) {
+    if (!d || !d.latest) return '';
+    var t = String(d.latest.tag || '').trim();
+    if (!t && d.latest.version) t = 'v' + String(d.latest.version).trim();
+    return normVer(t);
+  }
+  function versionPairHtml(oldBuild, tag) {
+    var a = oldBuild ? ('v' + String(oldBuild).replace(/^v/i, '')) : 'v?';
+    return '<b>' + esc(a) + '</b> → <b>' + esc(normVer(tag)) + '</b>';
+  }
+  function freqLabel(m) {
+    for (var i = 0; i < FREQ_OPTIONS.length; i++) if (FREQ_OPTIONS[i].m === m) return FREQ_OPTIONS[i].label;
+    return '每 ' + m + ' 分钟';
+  }
+  function loadPrefs() {
+    autoEnabled = true; autoFreqMin = 60;
+    try {
+      var a = localStorage.getItem(LS_AUTO);
+      if (a !== null) autoEnabled = (a === '1');
+      var f = parseInt(localStorage.getItem(LS_FREQ) || '60', 10);
+      for (var i = 0; i < FREQ_OPTIONS.length; i++) if (FREQ_OPTIONS[i].m === f) { autoFreqMin = f; break; }
+    } catch (e) {}
+  }
+  function savePrefs() {
+    try { localStorage.setItem(LS_AUTO, autoEnabled ? '1' : '0'); localStorage.setItem(LS_FREQ, String(autoFreqMin)); } catch (e) {}
+  }
+  function saveReadyMarker() { try { if (prepared) localStorage.setItem(LS_READY, JSON.stringify(prepared)); } catch (e) {} }
+  function loadReadyMarker() { try { var s = localStorage.getItem(LS_READY); if (!s) return null; var o = JSON.parse(s); return (o && o.tag) ? o : null; } catch (e) { return null; } }
+  function saveClosePlan() { try { if (closePlan) localStorage.setItem(LS_CLOSE, JSON.stringify(closePlan)); else localStorage.removeItem(LS_CLOSE); } catch (e) {} }
+  function loadClosePlan() { try { var s = localStorage.getItem(LS_CLOSE); if (!s) return null; var o = JSON.parse(s); return (o && o.tag) ? o : null; } catch (e) { return null; } }
+  function notifyShellClosePlan(enabled) {
+    try {
+      if (window.chrome && window.chrome.webview && window.chrome.webview.postMessage) {
+        window.chrome.webview.postMessage(enabled ? 'jm-update-close-plan:1' : 'jm-update-close-plan:0');
+      }
+    } catch (e) {}
+  }
+  function clearPreparedState() {
+    prepared = null; closePlan = null;
+    try { localStorage.removeItem(LS_READY); localStorage.removeItem(LS_CLOSE); } catch (e) {}
+    notifyShellClosePlan(false);
+  }
+  function restorePreparedState() {
+    var m = loadReadyMarker();
+    var cp = loadClosePlan();
+    if (!m) {
+      if (cp) { closePlan = null; saveClosePlan(); notifyShellClosePlan(false); }
+      return;
+    }
+    var target = stripV(m.tag);
+    if (badgeBuild && badgeBuild === target) { clearPreparedState(); return; }
+    if (badgeBuild && m.oldBuild && m.oldBuild !== badgeBuild) { clearPreparedState(); return; }
+    prepared = m;
+    if (cp && cp.tag === m.tag) { closePlan = cp; notifyShellClosePlan(cp.need_restart !== false); }
+    else { closePlan = null; saveClosePlan(); notifyShellClosePlan(false); }
+    if (!isGuest()) showMainReady(prepared, !!closePlan);
+  }
+  function buildPrepared(tag, oldBuild, d, stage) {
+    var L = (d && d.latest) || {};
+    return {
+      tag: normVer(tag), oldBuild: String(oldBuild || ''), name: L.name || '', html_url: L.html_url || '',
+      body: L.body || '', published_at: L.published_at || '', zip_name: L.zip_name || '', zip_size: L.zip_size || 0,
+      stageBuild: (stage && stage.build) || '', file_count: (stage && stage.file_count) || 0,
+      hot_count: (stage && stage.hot_count) || 0, cold_count: (stage && stage.cold_count) || 0,
+      total_bytes: (stage && stage.total_bytes) || 0, cold_files: [], applied: false, need_restart: true, at: Date.now()
+    };
+  }
+
+  /* ---------- 主界面圆环 ---------- */
+  function clearMainHideTimer() { if (mainWidgetHideTimer) { clearTimeout(mainWidgetHideTimer); mainWidgetHideTimer = 0; } }
+  function mainProgApply(pct) {
+    var bar = $('jmMainRingBar'), num = $('jmMainPct');
+    pct = Math.max(0, Math.min(100, pct));
+    if (bar) bar.setAttribute('stroke-dashoffset', (mainRingC * (1 - pct / 100)).toFixed(3));
+    var shown = pct >= 99.995 ? 100 : Math.floor(pct + 0.0001);
+    if (num && shown !== mainProgPctShown) { mainProgPctShown = shown; num.textContent = String(shown); }
+  }
+  function mainProgFlush(ok) {
+    var ws = mainProg.waiters; mainProg.waiters = [];
+    ws.forEach(function (fn) { try { fn(ok); } catch (e) {} });
+  }
+  function mainProgTick(ts) {
+    if (!mainProg.active) return;
+    if (!mainProg.lastTs) mainProg.lastTs = ts;
+    var dt = Math.max(0, Math.min(80, ts - mainProg.lastTs));
+    mainProg.lastTs = ts;
+    var diff = mainProg.target - mainProg.cur;
+    if (Math.abs(diff) > 0.001) {
+      var step = diff * (1 - Math.exp(-dt / 130));
+      var maxStep = dt * 0.16;
+      if (step > maxStep) step = maxStep;
+      if (step < -maxStep) step = -maxStep;
+      if (Math.abs(step) > Math.abs(diff)) step = diff;
+      mainProg.cur += step;
+      if (Math.abs(mainProg.target - mainProg.cur) < 0.025) mainProg.cur = mainProg.target;
+      mainProgApply(mainProg.cur);
+    }
+    if (Math.abs(mainProg.target - mainProg.cur) <= 0.026) {
+      mainProg.cur = mainProg.target; mainProgApply(mainProg.cur);
+      mainProg.active = false; mainProg.raf = 0; mainProg.lastTs = 0;
+      mainProgFlush(true); return;
+    }
+    mainProg.raf = requestAnimationFrame(mainProgTick);
+  }
+  function mainProgStart() {
+    if (mainProg.active) return;
+    mainProg.active = true; mainProg.lastTs = 0; mainProg.raf = requestAnimationFrame(mainProgTick);
+  }
+  function mainProgStop() {
+    if (mainProg.raf) cancelAnimationFrame(mainProg.raf);
+    mainProg.raf = 0; mainProg.active = false; mainProg.lastTs = 0;
+    mainProgFlush(false);
+  }
+  function mainProgReset(pct) {
+    mainProgStop();
+    var p = Math.max(0, Math.min(100, Number(pct) || 0));
+    mainProg.cur = p; mainProg.target = p; mainProgPctShown = -1; mainProgApply(p);
+  }
+  function mainProgSetTarget(pct) {
+    var p = Number(pct); if (!isFinite(p)) return;
+    p = Math.max(0, Math.min(100, p));
+    if (p > mainProg.target) mainProg.target = p;
+    if (!$('jmAutoUpdCard')) return;
+    mainProgStart();
+  }
+  function mainProgWait(pct, timeoutMs) {
+    pct = Math.max(0, Math.min(100, Number(pct) || 0));
+    return new Promise(function (resolve) {
+      if (mainProg.cur >= pct - 0.25) return resolve(true);
+      var done = false;
+      function finish(v) { if (done) return; done = true; clearTimeout(timer); resolve(v); }
+      var timer = setTimeout(function () { finish(mainProg.cur >= pct - 0.3); }, timeoutMs || 3500);
+      mainProg.waiters.push(function (ok) { if (ok && mainProg.cur >= pct - 0.3) finish(true); });
+    });
+  }
+  function mainCreepStop() { if (mainRingCreep) { clearInterval(mainRingCreep); mainRingCreep = 0; } }
+  function mainCreepStart(cap) {
+    mainCreepStop();
+    var limit = Math.max(0, Math.min(100, Number(cap) || 0));
+    mainRingCreep = setInterval(function () {
+      if (!autoBusy || !$('jmAutoUpdCard')) { mainCreepStop(); return; }
+      if (mainProg.target < limit) mainProgSetTarget(Math.min(99, Math.min(limit, mainProg.target + Math.max(0.35, (limit - mainProg.target) * 0.075))));
+    }, 160);
+  }
+  function ensureMainWidget() {
+    ensureStyle();
+    var el = $('jmAutoUpdCard');
+    if (el) return el;
+    el = document.createElement('div');
+    el.id = 'jmAutoUpdCard';
+    el.setAttribute('role', 'button');
+    el.setAttribute('tabindex', '0');
+    el.title = '点击打开更新界面，查看更新内容或选择安装方式';
+    el.innerHTML = ''
+      + '<div id="jmAutoUpdRingWrap">'
+      + '  <svg viewBox="0 0 52 52" aria-hidden="true"><defs><linearGradient id="jmMainRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">'
+      + '    <stop offset="0%" stop-color="#22c55e"/><stop offset="55%" stop-color="#2dd4bf"/><stop offset="100%" stop-color="#38bdf8"/>'
+      + '  </linearGradient></defs>'
+      + '  <circle class="jm-au-track" cx="26" cy="26" r="21"></circle>'
+      + '  <circle id="jmMainRingBar" class="jm-au-bar" cx="26" cy="26" r="21" transform="rotate(-90 26 26)" stroke-dasharray="' + mainRingC.toFixed(3) + '" stroke-dashoffset="' + mainRingC.toFixed(3) + '"></circle>'
+      + '  </svg>'
+      + '  <div class="jm-au-core"></div>'
+      + '  <div class="jm-au-pct"><span id="jmMainPct">0</span><small>%</small></div>'
+      + '</div>'
+      + '<div id="jmAutoUpdText"><div id="jmAutoUpdTitle"></div><div id="jmAutoUpdSub"></div><div id="jmAutoUpdFoot"></div></div>';
+    document.body.appendChild(el);
+    el.addEventListener('click', function () { openModal(); });
+    el.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openModal(); }
+    });
+    return el;
+  }
+  function setMainProgressText(title, subHtml, foot) {
+    var t = $('jmAutoUpdTitle'), sb = $('jmAutoUpdSub'), ft = $('jmAutoUpdFoot');
+    if (t) t.textContent = title || '';
+    if (sb) sb.innerHTML = subHtml || '';
+    if (ft) ft.textContent = foot || '';
+  }
+  function showMainProgress(title, subHtml, pct, reset) {
+    if (isGuest()) return;
+    var el = ensureMainWidget();
+    clearMainHideTimer();
+    mainWidgetState = 'progress';
+    el.className = '';
+    el.style.display = 'flex';
+    setMainProgressText(title, subHtml, '点击可在更新界面查看详情和安装选项');
+    if (reset) mainProgReset(0);
+    mainProgSetTarget(pct);
+  }
+  function showMainReady(prep, closeMode) {
+    if (isGuest() || !prep) return;
+    var el = ensureMainWidget();
+    clearMainHideTimer();
+    mainProgStop(); mainCreepStop();
+    mainWidgetState = 'ready';
+    el.className = 'jm-ready';
+    el.style.display = 'flex';
+    mainProg.cur = 100; mainProg.target = 100; mainProg.active = false;
+    var bar = $('jmMainRingBar'); if (bar) bar.setAttribute('stroke-dashoffset', '0.000');
+    var num = $('jmMainPct'); if (num) num.textContent = '✓';
+    setMainProgressText(closeMode ? '关闭工具箱时自动安装' : '更新已就绪', versionPairHtml(prep.oldBuild, prep.tag),
+      closeMode ? '关闭窗口后自动安装；点击可改为现在安装' : '点击选择现在安装或关闭 app 时自动安装');
+  }
+  function showMainSuccess(oldBuild, tag) {
+    if (isGuest()) return;
+    var el = ensureMainWidget();
+    clearMainHideTimer();
+    mainProgStop(); mainCreepStop();
+    mainWidgetState = 'success';
+    el.className = 'jm-success';
+    el.style.display = 'flex';
+    mainProg.cur = 100; mainProg.target = 100; mainProg.active = false;
+    var bar = $('jmMainRingBar'); if (bar) bar.setAttribute('stroke-dashoffset', '0.000');
+    var num = $('jmMainPct'); if (num) num.textContent = '✓';
+    setMainProgressText('更新完成', versionPairHtml(oldBuild, tag), '已更新到最新版本，点击查看更新内容');
+    mainWidgetHideTimer = setTimeout(function () { if (mainWidgetState === 'success') hideMainWidget(); }, 8000);
+  }
+  function showMainError(title, detail) {
+    if (isGuest()) return;
+    var el = ensureMainWidget();
+    clearMainHideTimer(); mainCreepStop(); mainProgStop();
+    mainWidgetState = 'error';
+    el.className = 'jm-err';
+    el.style.display = 'flex';
+    mainProgApply(mainProg.cur);
+    setMainProgressText(title || '更新失败', esc(String(detail || '')), '点击打开更新界面重试');
+    mainWidgetHideTimer = setTimeout(function () { if (mainWidgetState === 'error') hideMainWidget(); }, 18000);
+  }
+  function hideMainWidget() {
+    clearMainHideTimer(); mainCreepStop(); mainProgStop();
+    mainWidgetState = 'hidden';
+    var el = $('jmAutoUpdCard');
+    if (el) el.style.display = 'none';
+  }
+  function showLastSuccessIfAny() {
+    try {
+      var raw = localStorage.getItem(LS_LAST); if (!raw) return false;
+      var o = JSON.parse(raw);
+      if (!o || !o.newBuild || String(o.newBuild) !== String(badgeBuild)) return false;
+      if (Date.now() - Number(o.at || 0) > 10 * 60 * 1000) { localStorage.removeItem(LS_LAST); return false; }
+      localStorage.removeItem(LS_LAST);
+      showMainSuccess(o.oldBuild, o.tag || ('v' + o.newBuild));
+      return true;
+    } catch (e) { return false; }
+  }
+
+  /* ---------- 下载并暂存 release ---------- */
+  function downloadAndStageRelease(d, onProgress) {
+    var L = (d && d.latest) || {};
+    var url = String(L.zip_url || '').trim();
+    if (!url) return Promise.reject(new Error('这个 Release 没有 zip 更新包，可以用“导入更新包（zip）”手动更新'));
+    return fetch('/app/update/download', {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ url: url, filename: L.zip_name || '' })
+    }).then(function (resp) {
+      var ct = (resp.headers.get('content-type') || '').toLowerCase();
+      if (resp.status === 404) {
+        var er = new Error('当前后台服务还没有“自动下载”接口，请先重启一次工具箱');
+        er.code = 'route-missing';
+        throw er;
+      }
+      if (!resp.ok) {
+        return resp.json().catch(function () { return {}; }).then(function (x) {
+          throw new Error((x && (x.msg || x.detail)) || ('下载更新失败 HTTP ' + resp.status));
+        });
+      }
+      if (ct.indexOf('ndjson') < 0 || !resp.body || !resp.body.getReader) {
+        return resp.json().then(function (x) {
+          if (x && x.type === 'done' && x.data) return x.data;
+          if (x && x.data && x.data.ok) return x.data;
+          throw new Error((x && x.msg) || '下载接口返回格式不对');
+        });
+      }
+      return readNdjsonStream(resp.body, onProgress);
+    });
+  }
+  function readNdjsonStream(body, onProgress) {
+    return new Promise(function (resolve, reject) {
+      var reader = body.getReader();
+      var dec = new TextDecoder();
+      var buf = '';
+      var doneFlag = false;
+      function handleLine(line) {
+        line = line.trim(); if (!line || doneFlag) return;
+        var ev; try { ev = JSON.parse(line); } catch (e) { return; }
+        if (ev.type === 'progress') {
+          if (typeof onProgress === 'function') { try { onProgress(ev); } catch (e) {} }
+        } else if (ev.type === 'done' && ev.ok) {
+          doneFlag = true;
+          try { reader.cancel(); } catch (e) {}
+          resolve(ev.data || {});
+        } else if (ev.type === 'error' || ev.ok === false) {
+          doneFlag = true;
+          try { reader.cancel(); } catch (e) {}
+          reject(new Error(ev.msg || '下载更新失败'));
+        }
+      }
+      function pump() {
+        if (doneFlag) return;
+        reader.read().then(function (r) {
+          if (doneFlag) return;
+          if (r.done) {
+            if (!doneFlag) { doneFlag = true; reject(new Error('下载连接中断，没有收到完成结果')); }
+            return;
+          }
+          buf += dec.decode(r.value, { stream: true });
+          var idx;
+          while ((idx = buf.indexOf('\n')) >= 0) {
+            var line = buf.slice(0, idx); buf = buf.slice(idx + 1);
+            handleLine(line);
+            if (doneFlag) return;
+          }
+          pump();
+        }).catch(function (err) {
+          if (!doneFlag) { doneFlag = true; reject(err); }
+        });
+      }
+      pump();
+    });
+  }
+
+  /* ---------- 自动检查与安装流程 ---------- */
+  function rescheduleAuto() {
+    if (autoTimer) { clearTimeout(autoTimer); autoTimer = 0; }
+    if (!autoEnabled || isGuest()) return;
+    autoTimer = setTimeout(function () {
+      autoTimer = 0;
+      if (!autoEnabled) return;
+      if (!document.hidden) refreshBadgeUpdate();
+      rescheduleAuto();
+    }, Math.max(1, autoFreqMin) * 60000);
+  }
+  function renderAutoState() {
+    var el = $('jmUpdAutoState'); if (!el) return;
+    el.textContent = autoEnabled ? ('已开启 · ' + freqLabel(autoFreqMin)) : '已关闭（仅手动检查）';
+    el.style.color = autoEnabled ? '#7ee2a8' : '#6f7a85';
+    if (autoBackendMissing) el.textContent += ' · 后台待重启';
+  }
+  function isUpdateModalOpen() {
+    var m = $('jmUpdateModal');
+    return !!(m && getComputedStyle(m).display !== 'none');
+  }
+  function syncManualButtons() {
+    var up = $('jmUpdUploadBtn'); if (up) up.disabled = !!autoBusy;
+    var st = $('jmUpdStage'); if (st) st.disabled = !!autoBusy;
+    var ck = $('jmUpdCheck'); if (ck) ck.disabled = false;
+  }
+  function syncModalActions() {
+    if (isUpdateModalOpen()) { renderUpdateActions(); renderAutoState(); }
+    syncManualButtons();
+  }
+  function renderUpdateActions() {
+    var box = $('jmUpdActions'); if (!box) return;
+    var d = lastCheckData;
+    if (!d || !d.ok || !d.configured || !d.has_update || !d.latest) { box.innerHTML = ''; return; }
+    var tag = latestTagOf(d);
+    var oldB = badgeBuild || ((d.current && d.current.build) || '');
+    var pair = versionPairHtml(oldB, tag);
+    var html = '';
+    if (autoBusy) {
+      html += '<div class="jm-upd-action-card"><div class="jm-upd-action-title">正在后台处理更新…</div>'
+        + '<div class="jm-upd-action-sub">' + pair + '</div>'
+        + '<div class="jm-upd-note" style="margin-top:6px">进度显示在主界面右下角；完成后可选择现在安装或关闭 app 时自动安装。</div></div>';
+    } else if (prepared && prepared.tag === tag) {
+      var cm = !!(closePlan && closePlan.tag === tag);
+      html += '<div class="jm-upd-action-card ready"><div class="jm-upd-action-title">' + (cm ? '已设置：关闭 app 时自动安装' : '更新已就绪') + '</div>'
+        + '<div class="jm-upd-action-sub">' + pair + '</div>'
+        + '<div class="jm-upd-action-btns">'
+        + '<button type="button" id="jmUpdInstallNow" class="jm-upd-btn primary">现在安装</button>'
+        + (cm
+            ? '<button type="button" id="jmUpdCloseCancel" class="jm-upd-btn">取消关闭时安装</button>'
+            : '<button type="button" id="jmUpdInstallClose" class="jm-upd-btn">关闭 app 时自动安装</button>')
+        + '</div>'
+        + (cm ? '<div class="jm-upd-action-note">关闭工具箱窗口时后台会自动重启并应用更新；下次打开即为新版本。</div>' : '')
+        + '</div>';
+    } else {
+      html += '<div class="jm-upd-action-card"><div class="jm-upd-action-title">发现新版本</div>'
+        + '<div class="jm-upd-action-sub">' + pair + '</div>'
+        + '<div class="jm-upd-action-btns">'
+        + '<button type="button" id="jmUpdInstallNow" class="jm-upd-btn primary">现在安装</button>'
+        + '<button type="button" id="jmUpdInstallClose" class="jm-upd-btn">关闭 app 时自动安装</button>'
+        + '</div>'
+        + (autoBackendMissing ? '<div class="jm-upd-action-note">当前后台服务还没加载自动下载接口，请先重启一次工具箱；也可以用下面的“导入更新包（zip）”手动更新。</div>' : '')
+        + '</div>';
+    }
+    box.innerHTML = html;
+    var nowBtn = $('jmUpdInstallNow'); if (nowBtn) nowBtn.addEventListener('click', function () { startInstallFromModal('now'); });
+    var closeBtn = $('jmUpdInstallClose'); if (closeBtn) closeBtn.addEventListener('click', function () { startInstallFromModal('close'); });
+    var cancelBtn = $('jmUpdCloseCancel'); if (cancelBtn) cancelBtn.addEventListener('click', cancelClosePlan);
+    syncManualButtons();
+  }
+  function cancelClosePlan() {
+    closePlan = null; saveClosePlan(); notifyShellClosePlan(false);
+    if (prepared) showMainReady(prepared, false);
+    syncModalActions();
+  }
+  function startInstallFromModal(mode) {
+    if (progressBusy || busy || autoBusy) return;
+    var d = lastCheckData;
+    if (!d || !d.ok || !d.configured || !d.has_update || !d.latest) return;
+    var tag = latestTagOf(d);
+    var m = $('jmUpdateModal'); if (m) m.style.display = 'none';
+    setCloseLocked(false);
+    if (prepared && prepared.tag === tag) { continuePreparedFlow(mode); return; }
+    autoBackendMissing = false;
+    runPrepare(d, mode);
+  }
+  function runPrepare(d, intentMode) {
+    if (intentMode) pendingInstallMode = intentMode;
+    if (preparePromise) {
+      if (pendingInstallMode) setMainProgressText($('jmAutoUpdTitle') ? $('jmAutoUpdTitle').textContent : '正在下载更新', $('jmAutoUpdSub') ? $('jmAutoUpdSub').innerHTML : '', pendingInstallMode === 'now' ? '下载完成后将立即安装' : '下载完成后将设置为关闭时自动安装');
+      return preparePromise;
+    }
+    if (autoBusy || progressBusy || busy || isGuest()) return Promise.resolve(null);
+    var tag = latestTagOf(d); if (!tag) return Promise.resolve(null);
+    if (prepared && prepared.tag === tag) { showMainReady(prepared, !!(closePlan && closePlan.tag === tag)); return Promise.resolve(prepared); }
+    autoBusy = true;
+    var oldB = badgeBuild || ((d.current && d.current.build) || '');
+    var pair = versionPairHtml(oldB, tag);
+    var startedWithIntent = !!pendingInstallMode;
+    showMainProgress('正在下载更新', pair, 1, true);
+    syncModalActions();
+    preparePromise = downloadAndStageRelease(d, function (ev) {
+      if (!autoBusy) return;
+      if (ev && ev.phase === 'extract') {
+        var p = Math.max(82, Math.min(99, Number(ev.percent) || 82));
+        setMainProgressText('正在校验更新包', pair, '正在解压并校验文件，请稍候…');
+        mainProgSetTarget(p);
+      } else {
+        var p2 = Math.max(1, Math.min(78, Number(ev.percent) || 1));
+        setMainProgressText('正在下载更新', pair, pendingInstallMode ? (pendingInstallMode === 'now' ? '下载完成后将立即安装' : '下载完成后将设置为关闭时自动安装') : '点击可在更新界面查看详情和安装选项');
+        mainProgSetTarget(p2);
+      }
+    }).then(function (stage) {
+      autoBusy = false; preparePromise = null;
+      prepared = buildPrepared(tag, oldB, d, stage);
+      saveReadyMarker();
+      var mode = pendingInstallMode; pendingInstallMode = null;
+      if (mode) return continuePreparedFlow(mode);
+      showMainReady(prepared, false);
+      syncModalActions();
+      return prepared;
+    }).catch(function (err) {
+      autoBusy = false; preparePromise = null; pendingInstallMode = null;
+      var emsg = String((err && err.message) || err || '下载失败');
+      if (err && err.code === 'route-missing') {
+        autoBackendMissing = true;
+        if (startedWithIntent) showMainError('后台服务尚未就绪', '请重启一次工具箱后台后再试。');
+        else hideMainWidget();
+        syncModalActions();
+        return null;
+      }
+      showMainError('下载更新失败', emsg);
+      syncModalActions();
+      return null;
+    });
+    return preparePromise;
+  }
+  async function continuePreparedFlow(mode) {
+    if (!prepared) { autoBusy = false; return; }
+    autoBusy = true;
+    if (mode !== 'close' && closePlan) { closePlan = null; saveClosePlan(); notifyShellClosePlan(false); }
+    if (!prepared.applied) {
+      var ok = await applyPreparedFlow();
+      if (!ok) return;
+    }
+    if (mode === 'now') { await restartPreparedFlow(); return; }
+    closePlan = { tag: prepared.tag, oldBuild: prepared.oldBuild, need_restart: prepared.need_restart !== false, at: Date.now() };
+    saveClosePlan();
+    notifyShellClosePlan(prepared.need_restart !== false);
+    showMainReady(prepared, true);
+    autoBusy = false;
+    syncModalActions();
+  }
+  async function applyPreparedFlow() {
+    if (!prepared) { autoBusy = false; return false; }
+    var oldB = prepared.oldBuild, tag = prepared.tag, pair = versionPairHtml(oldB, tag);
+    showMainProgress('正在应用更新', pair, 1, true);
+    mainCreepStart(86);
+    try {
+      var vr = await api('/app/version', undefined, 5000).catch(function () { return null; });
+      var us = vr && vr.data && vr.data.update_state;
+      if (us === 'applied_static') {
+        prepared.applied = true; saveReadyMarker();
+        mainCreepStop(); mainProgSetTarget(100); await mainProgWait(100, 3000); await sleep(220);
+        return true;
+      }
+      var r = await api('/app/update/apply', {}, 120000);
+      if (!r.ok || !r.data.ok) {
+        var errMsg = String((r.data && r.data.msg) || ('HTTP ' + r.status));
+        var vr2 = await api('/app/version', undefined, 5000).catch(function () { return null; });
+        var us2 = vr2 && vr2.data && vr2.data.update_state;
+        if (us2 === 'applied_static') {
+          prepared.applied = true; saveReadyMarker();
+          mainCreepStop(); mainProgSetTarget(100); await mainProgWait(100, 3000); await sleep(220);
+          return true;
+        }
+        if (us2 === 'failed') throw new Error('后端更新应用失败，已回滚：' + String((vr2.data && vr2.data.update_error) || errMsg));
+        if (us2 === 'staged' || /没有待应用|暂存目录|暂存状态/.test(errMsg)) {
+          clearPreparedState();
+          throw new Error('暂存状态已失效，请返回更新界面重新安装：' + errMsg);
+        }
+        throw new Error(errMsg);
+      }
+      var d = r.data || {};
+      prepared.applied = true;
+      prepared.cold_files = d.cold_files || [];
+      prepared.need_restart = !!d.need_restart;
+      saveReadyMarker();
+      mainCreepStop(); mainProgSetTarget(100);
+      await mainProgWait(100, 3000);
+      await sleep(220);
+      return true;
+    } catch (e) {
+      mainCreepStop(); autoBusy = false;
+      showMainError('应用更新失败', String((e && e.message) || e));
+      syncModalActions();
+      return false;
+    }
+  }
+  async function restartPreparedFlow() {
+    if (!prepared) { autoBusy = false; return; }
+    var oldB = prepared.oldBuild, tag = prepared.tag, pair = versionPairHtml(oldB, tag);
+    if (prepared.need_restart === false) {
+      showMainProgress('更新完成', pair, 100, true);
+      await mainProgWait(100, 2000); await sleep(250);
+      finishSuccessAndReload(oldB, tag);
+      return;
+    }
+    showMainProgress('正在重启服务', pair, 2, true);
+    mainCreepStart(93);
+    try {
+      var before = await api('/app/version', undefined, 8000);
+      var oldBoot = (before && before.data && before.data.boot_id) || '';
+      var beforeBuild = (before && before.data && before.data.build) || oldB;
+      var r = await api('/app/update/restart', {}, 30000);
+      if (!r.ok || !r.data.ok) throw new Error((r.data && r.data.msg) || ('HTTP ' + r.status));
+      pollMainReboot(oldBoot, beforeBuild || oldB, tag, pair);
+    } catch (e) {
+      mainCreepStop(); autoBusy = false;
+      showMainError('重启失败', String((e && e.message) || e));
+      syncModalActions();
+    }
+  }
+  function pollMainReboot(oldBoot, oldBuild, targetTag, pair) {
+    var started = Date.now(), hits = 0, grace = 0;
+    var tick = async function () {
+      var timeUp = Date.now() - started > 120000;
+      try {
+        var r = await api('/app/version', undefined, 1500);
+        var d = r.data || {};
+        if (r.ok && d.boot_id && d.boot_id !== oldBoot) {
+          hits++;
+          if (hits >= 2) {
+            if (d.update_state === 'failed') {
+              mainCreepStop(); autoBusy = false;
+              showMainError('更新没有生效', '启动应用更新时失败，已保留旧版本：' + String(d.update_error || '请检查 update_restart.log'));
+              syncModalActions(); return;
+            }
+            if (oldBuild && d.build === oldBuild) {
+              mainCreepStop(); autoBusy = false;
+              showMainError('更新没有生效', '服务已重启，但版本号仍是 v' + oldBuild + '。后端文件可能被占用或校验失败。');
+              syncModalActions(); return;
+            }
+            mainCreepStop();
+            setMainProgressText('更新完成', pair, '正在刷新页面…');
+            mainProgSetTarget(100);
+            await mainProgWait(100, 3000);
+            await sleep(350);
+            finishSuccessAndReload(oldBuild, targetTag || ('v' + d.build));
+            return;
+          }
+          mainProgSetTarget(Math.max(mainProg.target, 86));
+          setMainProgressText('服务已就绪', pair, '正在确认新版本，马上刷新页面…');
+        }
+      } catch (e) {}
+      if (timeUp) {
+        if (hits > 0 && grace < 1) { grace++; setTimeout(tick, 500); return; }
+        mainCreepStop(); autoBusy = false;
+        showMainError('重启超时', '等待新服务超时，请检查日志或手动重新打开工具箱。');
+        syncModalActions(); return;
+      }
+      setTimeout(tick, 500);
+    };
+    setTimeout(tick, 500);
+  }
+  function finishSuccessAndReload(oldBuild, tag) {
+    try {
+      localStorage.setItem(LS_LAST, JSON.stringify({ oldBuild: String(oldBuild || ''), newBuild: stripV(tag), tag: normVer(tag), at: Date.now() }));
+    } catch (e) {}
+    clearPreparedState();
+    autoBusy = false;
+    location.reload();
+  }
+
   /* ---------- 样式 ---------- */
   function ensureStyle() {
     if ($('jmUpdStyle')) return;
@@ -328,7 +958,43 @@
       '#jmUpdateModal .jm-upd-progress-actions{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:12px}',
       '#jmUpdateModal .jm-upd-progress.err .jm-upd-ring-bar{stroke:#ef4444;filter:drop-shadow(0 0 6px rgba(239,68,68,.35))}',
       '#jmUpdateModal .jm-upd-progress.err .jm-upd-ringnum{color:#fecaca;text-shadow:none}',
-      '#jmUpdateModal .jm-upd-progress.err .jm-upd-ringnum small{color:#fca5a5}'
+      '#jmUpdateModal .jm-upd-progress.err .jm-upd-ringnum small{color:#fca5a5}',
+      '#jmUpdateModal .jm-upd-auto-box{background:#0b0e11;border:1px solid #1f262e;border-radius:8px;padding:10px 12px;margin-bottom:10px}',
+      '#jmUpdateModal .jm-upd-auto-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:5px}',
+      '#jmUpdateModal .jm-upd-auto-row:last-child{margin-bottom:0}',
+      '#jmUpdateModal .jm-upd-auto-switch{display:inline-flex;align-items:center;gap:8px;color:#e8eaed;font-size:12.5px;cursor:pointer;user-select:none}',
+      '#jmUpdateModal .jm-upd-auto-switch input{margin:0}',
+      '#jmUpdateModal .jm-upd-auto-tip{font-size:11.5px;color:#6f7a85;line-height:1.5;flex:1;min-width:150px}',
+      '#jmUpdateModal .jm-upd-freq-label{font-size:12px;color:#9ba3ad}',
+      '#jmUpdateModal select.jm-upd-freq{height:30px !important;min-height:30px !important;padding:0 8px !important;border-radius:6px;border:1px solid #343b45;background:#12161b;color:#d7dbe0;font-size:12px;outline:none;box-sizing:border-box}',
+      '#jmUpdateModal .jm-upd-auto-state{font-size:11.5px;color:#7ee2a8;margin-left:auto;white-space:nowrap}',
+      '#jmUpdateModal .jm-upd-action-card{margin-bottom:10px;border:1px solid #1f6f43;border-radius:8px;padding:10px 12px;background:rgba(15,36,24,.55)}',
+      '#jmUpdateModal .jm-upd-action-card.ready{border-color:#256b45;background:rgba(15,36,24,.8)}',
+      '#jmUpdateModal .jm-upd-action-title{font-size:13px;font-weight:700;color:#e8eaed}',
+      '#jmUpdateModal .jm-upd-action-sub{font-size:12px;color:#7ee2a8;margin-top:3px;font-family:Consolas,"SFMono-Regular",monospace;letter-spacing:.2px}',
+      '#jmUpdateModal .jm-upd-action-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}',
+      '#jmUpdateModal .jm-upd-action-note{margin-top:8px;font-size:11.5px;color:#f0a35e;line-height:1.55}',
+      '#jmUpdateModal .jm-upd-manual-row{margin-top:8px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}',
+      '#jmAutoUpdCard{position:fixed;right:18px;bottom:18px;z-index:9500;display:none;align-items:center;gap:12px;min-width:252px;max-width:min(390px,calc(100vw - 24px));padding:10px 14px 10px 10px;border-radius:14px;background:rgba(18,22,27,.97);border:1px solid #26313b;box-shadow:0 10px 34px rgba(0,0,0,.5);cursor:pointer;user-select:none;box-sizing:border-box;color:#e8eaed;font-family:"Microsoft YaHei UI","Microsoft YaHei","Segoe UI",sans-serif}',
+      '#jmAutoUpdCard:hover{border-color:rgba(34,197,94,.55)}',
+      '#jmAutoUpdCard.jm-ready{border-color:rgba(34,197,94,.55);background:linear-gradient(135deg,rgba(17,38,26,.98),rgba(16,22,28,.98))}',
+      '#jmAutoUpdCard.jm-err{border-color:rgba(239,68,68,.6)}',
+      '#jmAutoUpdCard.jm-success{border-color:rgba(56,189,248,.5);background:linear-gradient(135deg,rgba(14,31,39,.98),rgba(16,22,28,.98))}',
+      '#jmAutoUpdRingWrap{position:relative;width:52px;height:52px;flex:0 0 auto;display:flex;align-items:center;justify-content:center}',
+      '#jmAutoUpdRingWrap svg{position:absolute;inset:0;width:52px;height:52px;display:block;overflow:visible}',
+      '#jmAutoUpdCard .jm-au-track{fill:none;stroke:#1f262e;stroke-width:4.6}',
+      '#jmAutoUpdCard .jm-au-bar{fill:none;stroke:url(#jmMainRingGrad);stroke-width:4.6;stroke-linecap:round;filter:drop-shadow(0 0 4px rgba(34,197,94,.35))}',
+      '#jmAutoUpdCard.jm-err .jm-au-bar{stroke:#ef4444;filter:none}',
+      '#jmAutoUpdCard .jm-au-core{position:absolute;inset:7px;border-radius:50%;background:radial-gradient(circle at 50% 30%,#18212a,#0c1014 72%);border:1px solid #1d2630}',
+      '#jmAutoUpdCard .jm-au-pct{position:relative;z-index:2;display:flex;align-items:baseline;justify-content:center;font-family:Consolas,"SFMono-Regular",monospace;font-size:13px;font-weight:700;line-height:1;color:#f1f5f9;font-variant-numeric:tabular-nums;letter-spacing:-.4px}',
+      '#jmAutoUpdCard .jm-au-pct small{font-size:8.5px;font-weight:600;color:#7ee2a8;margin-left:1px;letter-spacing:0}',
+      '#jmAutoUpdCard.jm-ready .jm-au-pct small,#jmAutoUpdCard.jm-success .jm-au-pct small{display:none}',
+      '#jmAutoUpdText{min-width:0;display:flex;flex-direction:column;gap:2px}',
+      '#jmAutoUpdTitle{font-size:12.5px;font-weight:700;color:#e8eaed;line-height:1.35;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px}',
+      '#jmAutoUpdSub{font-size:11px;color:#8b98a5;line-height:1.45;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px}',
+      '#jmAutoUpdSub b{color:#7ee2a8;font-weight:600;font-family:Consolas,"SFMono-Regular",monospace}',
+      '#jmAutoUpdFoot{font-size:10.5px;color:#5f6b78;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:260px}',
+      '@media (max-width:520px){#jmAutoUpdCard{right:10px;bottom:10px;min-width:0;max-width:calc(100vw - 20px)}#jmAutoUpdTitle,#jmAutoUpdSub,#jmAutoUpdFoot{max-width:190px}}'
     ].join('');
     document.head.appendChild(st);
   }
@@ -388,32 +1054,48 @@
     busy = false;
     pendingVersionCold = false;
     setCloseLocked(false);
+    loadPrefs();
     var body = $('jmUpdBody');
     if (!body) return;
     var saved = '';
     try { saved = localStorage.getItem(LS_KEY) || ''; } catch (e) {}
+    var freqOpts = '';
+    for (var fi = 0; fi < FREQ_OPTIONS.length; fi++) {
+      freqOpts += '<option value="' + FREQ_OPTIONS[fi].m + '">' + esc(FREQ_OPTIONS[fi].label) + '</option>';
+    }
     body.innerHTML = ''
       + '<div class="jm-upd-ver" id="jmUpdVer">当前版本：<b id="jmUpdCur" style="color:#e8eaed">读取中…</b>' +
       ' · 最新版本：<span id="jmUpdLatest" style="color:#8b98a5">检查中…</span></div>'
-      + '<div id="jmUpdCfgBox" style="display:none;background:#0d1117;border:1px solid #1f262e;border-radius:8px;' +
-        'padding:10px 12px;margin-bottom:10px">'
+      + '<div class="jm-upd-auto-box">'
+      + '  <div class="jm-upd-auto-row">'
+      + '    <label class="jm-upd-auto-switch"><input type="checkbox" id="jmUpdAutoToggle"><span>自动更新</span></label>'
+      + '    <span class="jm-upd-auto-tip">按频率后台检查并下载，更新进度直接显示在主界面；安装方式由你选择</span>'
+      + '  </div>'
+      + '  <div class="jm-upd-auto-row">'
+      + '    <span class="jm-upd-freq-label">检测频率</span>'
+      + '    <select id="jmUpdFreqSel" class="jm-upd-freq">' + freqOpts + '</select>'
+      + '    <span class="jm-upd-auto-state" id="jmUpdAutoState"></span>'
+      + '  </div>'
+      + '</div>'
+      + '<div id="jmUpdActions"></div>'
+      + '<div id="jmUpdRelease"></div>'
+      + '<div id="jmUpdMsg" style="margin-top:10px;min-height:18px;font-size:12px"></div>'
+      + '<div class="jm-upd-manual-row">'
+      + '  <button id="jmUpdCheck" class="jm-upd-btn">检查更新</button>'
+      + '  <button id="jmUpdUploadBtn" class="jm-upd-btn">导入更新包（zip）</button>'
+      + '  <input id="jmUpdZip" type="file" accept=".zip,application/zip" style="display:none">'
+      + '</div>'
+      + '<div id="jmUpdCfgBox" style="display:none;background:#0d1117;border:1px solid #1f262e;border-radius:8px;padding:10px 12px;margin-top:10px">'
       + '  <div style="color:#d7dbe0;font-size:12.5px">更新仓库（GitHub 的 owner/repo）</div>'
       + '  <input id="jmUpdRepo" type="text" placeholder="例如 anomalyco/opencode" autocomplete="off">'
       + '  <input id="jmUpdToken" type="password" placeholder="github_token（可选，私有仓库才需要）" autocomplete="off">'
       + '  <div class="jm-upd-row">'
-      + '    <button id="jmUpdCfgSave" class="jm-upd-btn primary" style="padding:7px 14px">保存</button>'
-      + '    <button id="jmUpdCfgCancel" class="jm-upd-btn" style="padding:7px 12px">取消</button>'
+      + '    <button id="jmUpdCfgSave" class="jm-upd-btn primary">保存</button>'
+      + '    <button id="jmUpdCfgCancel" class="jm-upd-btn">取消</button>'
       + '    <span id="jmUpdCfgMsg" style="font-size:12px"></span>'
       + '  </div>'
       + '  <div class="jm-upd-note">仓库填公开仓库就行。私有仓库才需要 token，token 会明文保存在本机 update_source.json。</div>'
       + '</div>'
-      + '<div class="jm-upd-row" style="margin-top:0">'
-      + '  <button id="jmUpdCheck" class="jm-upd-btn">检查更新</button>'
-      + '  <button id="jmUpdUploadBtn" class="jm-upd-btn primary">导入更新包（zip）</button>'
-      + '  <input id="jmUpdZip" type="file" accept=".zip,application/zip" style="display:none">'
-      + '</div>'
-      + '<div id="jmUpdRelease"></div>'
-      + '<div id="jmUpdMsg" style="margin-top:10px;min-height:18px;font-size:12px"></div>'
       + '<details id="jmUpdSrcDetails">'
       + '  <summary>源目录路径（备用方式）</summary>'
       + '  <div style="margin-top:8px">把新版本的 static、plates 目录选中，检查并暂存。</div>'
@@ -425,7 +1107,29 @@
       + '<div class="jm-upd-note">只替换 <code>static/</code> 网页资源、<code>plates/</code> 下的 Python 和根目录白名单文件。' +
       ' <code>data/</code>、数据库、日志、配置一律不碰。网页资源立即生效；后端代码要重启才生效。</div>';
 
-    $('jmUpdUploadBtn').addEventListener('click', function () { $('jmUpdZip').click(); });
+    var autoCb = $('jmUpdAutoToggle');
+    if (autoCb) {
+      autoCb.checked = !!autoEnabled;
+      autoCb.addEventListener('change', function () {
+        autoEnabled = !!autoCb.checked;
+        savePrefs();
+        renderAutoState();
+        rescheduleAuto();
+        if (autoEnabled) refreshBadgeUpdate();
+      });
+    }
+    var freqSel = $('jmUpdFreqSel');
+    if (freqSel) {
+      freqSel.value = String(autoFreqMin);
+      freqSel.addEventListener('change', function () {
+        var v = parseInt(freqSel.value, 10);
+        if (v > 0) autoFreqMin = v;
+        savePrefs();
+        renderAutoState();
+        rescheduleAuto();
+      });
+    }
+    $('jmUpdUploadBtn').addEventListener('click', function () { if (!autoBusy) $('jmUpdZip').click(); });
     $('jmUpdZip').addEventListener('change', function (e) {
       var f = e.target.files && e.target.files[0];
       if (f) doUpload(f);
@@ -435,12 +1139,14 @@
     $('jmUpdStage').addEventListener('click', doStage);
     $('jmUpdCfgSave').addEventListener('click', saveConfig);
     $('jmUpdCfgCancel').addEventListener('click', function () { $('jmUpdCfgBox').style.display = 'none'; });
+    renderAutoState();
+    renderUpdateActions();
 
     api('/app/version').then(function (r) {
+      var info = r.data || {};
       var el = $('jmUpdCur');
-      if (!el) return;
-      var b = (r.data && r.data.build) || '未知';
-      el.textContent = 'v' + b;
+      if (el) el.textContent = 'v' + (info.build || '未知');
+      if (info.build && !badgeBuild) { badgeBuild = info.build; renderBadge(); }
     }).catch(function () {});
 
     api('/app/update/config').then(function (r) {
@@ -545,7 +1251,7 @@
         }
         if (L.body) html += '<div class="jm-upd-body-text">' + esc(L.body) + '</div>';
         html += '</div>';
-        html += '<div class="jm-upd-note">检测只读 Release 信息，不会自动下载。拿到 zip 后用上面的「导入更新包」。</div>';
+        html += '<div class="jm-upd-note">检测只读 Release 信息；点击上方“现在安装”或开启自动更新后会下载并校验更新包，也可以用下面的“导入更新包（zip）”手动更新。</div>';
       } else {
         html += '<div class="jm-upd-note">当前 build 和最新 tag 一致，没有新版本。</div>';
       }
@@ -587,10 +1293,13 @@
 
   async function doUpload(file) {
     if (busy || progressBusy) return;
+    if (autoBusy) { msg('后台正在处理更新，请稍候…', '#f0a35e'); return; }
     if (file.size > 80 * 1024 * 1024) {
       msg('更新包 ' + fmtSize(file.size) + ' 超过 80MB，换一个小一点的包', '#ef4444');
       return;
     }
+    if (prepared || closePlan) clearPreparedState();
+    if (mainWidgetState !== 'hidden') hideMainWidget();
     renderProgress('正在上传更新包', file.name + ' · ' + fmtSize(file.size), '请保持页面打开，上传完成后会先校验压缩包');
     setProgressTarget(3);
     var lastPct = 3;
@@ -632,9 +1341,12 @@
   /* ---------- 源目录暂存 ---------- */
   async function doStage() {
     if (busy || progressBusy) return;
+    if (autoBusy) { msg('后台正在处理更新，请稍候…', '#f0a35e'); return; }
     var srcEl = $('jmUpdSrc');
     var src = (srcEl && srcEl.value || '').trim();
     if (!src) { msg('先填一个更新包目录', '#f0a35e'); return; }
+    if (prepared || closePlan) clearPreparedState();
+    if (mainWidgetState !== 'hidden') hideMainWidget();
     try { localStorage.setItem(LS_KEY, src); } catch (e) {}
     renderProgress('正在检查更新源', src, '正在读取文件并校验清单…');
     setProgressTarget(6);
@@ -684,6 +1396,7 @@
 
   async function doApply() {
     if (busy || progressBusy) return;
+    if (autoBusy) return;
     renderProgress('正在应用更新', '替换网页资源并整理后端更新…', '请保持页面打开');
     setProgressTarget(10);
     startProgressCreep(86);
@@ -744,6 +1457,7 @@
 
   async function doRestart() {
     if (busy === 'restarting' || progressBusy) return;
+    if (autoBusy) return;
     busy = 'restarting';
     // 交给进度环等待重启完成并刷新，先让 app.js 的全局断线监控停下
     window.__jmUpdatingServer = true;
@@ -792,6 +1506,10 @@
             setProgressTarget(100);
             await waitProgressAtLeast(100, 3500);
             await sleep(350);
+            try {
+              localStorage.setItem(LS_LAST, JSON.stringify({ oldBuild: String(oldBuild || ''), newBuild: String(d.build || ''), tag: normVer('v' + String(d.build || '')), at: Date.now() }));
+            } catch (e) {}
+            clearPreparedState();
             // 重启后后端会按现有策略清空访问密码；清掉旧的验证缓存，避免新页面再触发一次自动刷新
             try {
               localStorage.removeItem('jm_chat_unread_boot');
@@ -844,19 +1562,42 @@
 
   function applyBadgeCheck(r, d) {
     d = d || {};
+    var ok = !!(r && r.ok && d.configured && d.ok);
     var tag = '';
-    if (r && r.ok && d.configured && d.ok && d.has_update && d.latest) {
-      tag = String(d.latest.tag || (d.latest.version ? 'v' + d.latest.version : '')).trim();
-    }
+    if (ok && d.has_update && d.latest) tag = latestTagOf(d);
     badgeUpdateTag = tag;
     badgeCheckMsg = String(d.msg || ((r && !r.ok) ? ('检查失败 HTTP ' + r.status) : '')).trim();
     badgeCheckAt = Date.now();
+    if (r && r.ok && d.configured) {
+      if (d.ok) {
+        lastCheckData = d;
+        if (tag) {
+          if (prepared && prepared.tag !== tag) {
+            clearPreparedState();
+            if (mainWidgetState === 'ready' || mainWidgetState === 'error') hideMainWidget();
+          }
+          if (prepared && prepared.tag === tag) {
+            if (!autoBusy && !isGuest()) showMainReady(prepared, !!(closePlan && closePlan.tag === tag));
+          } else if (autoEnabled && !autoBusy && !autoBackendMissing && !progressBusy && !busy && !isGuest() && d.latest && d.latest.zip_url) {
+            runPrepare(d, null);
+          }
+        } else if (!autoBusy) {
+          if (prepared && badgeBuild && badgeBuild === stripV(prepared.tag)) clearPreparedState();
+          if (mainWidgetState === 'ready' || mainWidgetState === 'progress' || mainWidgetState === 'error') hideMainWidget();
+        }
+      } else {
+        lastCheckData = null;
+      }
+    } else {
+      lastCheckData = null;
+    }
     renderBadge();
+    syncModalActions();
   }
 
   async function refreshBadgeUpdate() {
     if (badgeCheckBusy || !badgeBuild || !badge()) return;
-    if (document.body && document.body.classList.contains('jm-guest')) return;
+    if (isGuest()) return;
     badgeCheckBusy = true;
     try {
       var r = await api('/app/update/check');
@@ -874,6 +1615,7 @@
     el.title = '点击检查更新';
     el.onclick = null;
     el.addEventListener('click', function () { openModal(); });
+    loadPrefs();
     api('/app/version').then(function (r) {
       var info = r.data || {};
       if (!info.build) return;
@@ -881,15 +1623,17 @@
       el.dataset.jmBoot = info.boot_id || '';
       badgeBuild = info.build;
       renderBadge();
+      restorePreparedState();
+      var showedSuccess = showLastSuccessIfAny();
+      if (!showedSuccess) renderBadge();
       refreshBadgeUpdate();
       if (!window.__jmUpdBadgeWatch) {
         window.__jmUpdBadgeWatch = true;
-        // 【20261219】徽章绑定 GitHub Release：打开页面先查一次，之后每 30 分钟/回前台补查；
-        // 公开仓库不配 token，30 分钟一次远低于未认证 60 次/小时的额度。
-        setInterval(refreshBadgeUpdate, 30 * 60 * 1000);
         document.addEventListener('visibilitychange', function () {
-          if (!document.hidden && Date.now() - badgeCheckAt > 10 * 60 * 1000) refreshBadgeUpdate();
+          if (document.hidden) return;
+          if (autoEnabled && Date.now() - badgeCheckAt >= autoFreqMin * 60000) refreshBadgeUpdate();
         });
+        rescheduleAuto();
       }
     }).catch(function () {});
   }
