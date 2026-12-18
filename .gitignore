@@ -1,0 +1,173 @@
+# Runtime data and private state
+data/
+config.json
+blacklist.json
+user_roles.json
+device_names.json
+lan_*.json
+ip_geo_cache.json
+last_scan.json
+operation_log.json
+server.log
+*.log
+.jm_port
+.jm_state.json
+.jm_tray.pid
+
+# Uploaded / generated media
+uploads/
+stream_output/
+图片/
+
+# Local Python and build artifacts
+python/
+.venv/
+.venv*/
+__pycache__/
+*.pyc
+*.pyo
+build/
+dist/
+*.spec
+
+# Backups and internal collaboration material
+*.bak-*
+_archive_backups/
+_AI协作/
+_AI协作*
+*.zip
+
+# Build artifacts
+*.apk
+*.apk.sha256.txt
+
+# Secrets, certificates, databases
+*.db
+*.sqlite
+*.sqlite3
+*.pem
+*.pfx
+*.key
+.env
+.env.*
+secrets.json
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+
+# 【20261201 发布前补充】
+# 下面这些是实测发现的缺口。原列表看着齐全，但漏了 12 类，
+# 其中 update_source.json 最危险（有 github_token 字段）。
+# 每一条都对应一个真实风险，不是抄模板。
+
+# 更新源配置里有 github_token
+update_source.json
+
+# 热更新的运行时状态
+.update-staging/
+.update-backup/
+.update-state.json
+.update-result.json
+.update.lock
+.update-staging/
+
+# 监控条的运行时配置（含用户窗口位置、选了哪些监控项）
+.taskbar.json
+.jm_strip_mode
+.jm_open_card
+.jm_browser_open
+.jm_boot_check.lock
+app_settings.json
+lan_mac_history.json
+
+# 备份页面目录（会被热更新当成正常资源发出去）
+static/_bak-*/
+static/_backup-*/
+
+# APK 校验文件（34 个）
+*.sha256.txt
+
+# 影院黑名单（用户私有）
+*_blacklist.json
+
+# 文档截图可能含内网信息
+docs/screenshots/
+docs/screenshots-release/
+
+# C# 编译产物和临时工程
+# 【20261202 目录改造】这些路径原来锚在根目录（shell/...），
+# 代码搬进 app/ 后全部失效了，实测 git check-ignore 判定为「会进仓库」。
+# 所以 app/ 下的同名路径要单独列一份。
+shell/_roslyn/bin/
+shell/_roslyn/obj/
+shell/_restore_proj/
+shell/_tmp_proj/
+shell/_roslyn_sensor/bin/
+shell/_roslyn_sensor/obj/
+shell/*.new.exe
+shell/*.running-*
+shell/_t1.cs
+shell/_archive_broken_files_*.cs
+shell/*.bak
+
+# 同上，搬到 app/ 之后要重新锚定
+app/shell/_roslyn/bin/
+app/shell/_roslyn/obj/
+app/shell/_restore_proj/
+app/shell/_tmp_proj/
+app/shell/_roslyn_sensor/
+app/shell/obj/
+app/shell/*.new.exe
+app/shell/*.running-*
+app/shell/_t1.cs
+app/shell/_archive_broken_files_*.cs
+app/shell/*.bak
+app/shell/jmstrip.log
+
+# 备份页面目录：原来写的是 static/_bak-*/（锚在根），搬进 app/ 后不匹配。
+# 而且这些文件能被 HTTP 直接访问（实测 /static/_bak-cdn-20261130/transfer.html
+# 返回 200、245KB），必须挡住。
+app/static/_bak-*/
+app/static/_backup-*/
+static/_bak-*/
+static/_backup-*/
+
+# C# 编译的中间 exe（只留最终产物）
+shell/_roslyn/bin/Release/*.pdb
+
+# 根目录的临时调试文件
+_tmp_*.cs
+*tempcheck*
+
+# 【20261202 目录改造后新增】
+# 代码本体搬进了 app/，上面所有规则都是不带起始斜杠的相对模式，
+# 对 app/ 下的同名路径同样生效（git 的 data/ 会匹配任意层级的 data/）。
+# 下面这几条是搬迁后新出现的产物：
+
+# 搬迁脚本的清单和通过戳（含全量文件哈希，不该进仓库）
+tools/_migrate_manifest.json
+tools/_migrate_verified.json
+
+# 外壳和监控条的编译中间产物（bin 里只留最终 exe，其余可再生）
+app/shell/bin/Release/*.pdb
+app/shell/bin/Release/*.exe.config
+app/shell/obj/
+app/shell/_roslyn/obj/
+
+# 启动自检日志（每次启动都会写，含本机路径）
+app/启动自检.log
+app/启动自检_历史.log
+启动自检.log
+启动自检_历史.log
+
+# 日志目录
+app/logs/
+logs/
+# 根目录的 logs 只有 6 行 ResolveHome 定位日志 —— 外壳在解析出 app\ 之前
+# 还不知道该写到哪，只能先写 exe 同目录。这不是 bug，别去"修"它。
+
+

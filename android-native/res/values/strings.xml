@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">JM网络工具箱原生版</string>
+    <string name="accessibility_desc">只在收到工具箱的 AI 唤醒后，把唤醒文字粘贴到你选定的那个 AI App 里。不会读取、上传或保存聊天内容。</string>
+</resources>

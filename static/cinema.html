@@ -1,0 +1,1164 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>P2P影院</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="icon" href="/static/tubiao.png">
+    <link rel="stylesheet" href="/static/vendor/fontawesome/css/all.min.css">
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; background: #0a0a0f; color: #e0e0e0; min-height: 100vh; }
+        .container { max-width: 1200px; margin: 0 auto; padding: 20px; }
+        
+        .header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 20px; padding-bottom: 15px; border-bottom: 1px solid #222; }
+        .header h1 { font-size: 24px; color: #e91e63; display: flex; align-items: center; gap: 10px; }
+        .header h1 a { color: #666; font-size: 14px; text-decoration: none; }
+        
+        .ipv6-check { background: #141419; border: 1px solid #252530; border-radius: 12px; padding: 20px; margin-bottom: 20px; text-align: center; }
+        .ipv6-check.success { border-color: #4caf50; }
+        .ipv6-check.error { border-color: #f44; }
+        .ipv6-check i { font-size: 48px; margin-bottom: 16px; }
+        .ipv6-check.success i { color: #4caf50; }
+        .ipv6-check.error i { color: #f44; }
+        .ipv6-check h3 { margin-bottom: 8px; }
+        .ipv6-check p { color: #888; font-size: 14px; }
+        .ipv6-check .ipv6-addr { background: #1a1a22; padding: 8px 16px; border-radius: 6px; font-family: monospace; margin-top: 12px; color: #4caf50; font-size: 12px; word-break: break-all; }
+        
+        .main-content { display: grid; grid-template-columns: 1fr 320px; gap: 20px; }
+        
+        .card { background: #141419; border: 1px solid #252530; border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+        .card-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+        .card-title { font-size: 15px; font-weight: 600; color: #e91e63; display: flex; align-items: center; gap: 8px; }
+        
+        .room-list { max-height: 300px; overflow-y: auto; }
+        .room-item { background: #1a1a22; border-radius: 8px; padding: 12px; margin-bottom: 8px; cursor: pointer; transition: all 0.2s; }
+        .room-item:hover { background: #222; }
+        .room-item .room-name { font-weight: 600; margin-bottom: 4px; }
+        .room-item .room-info { font-size: 12px; color: #888; display: flex; justify-content: space-between; }
+        .room-empty { text-align: center; color: #666; padding: 40px; }
+        
+        .create-form { display: flex; flex-direction: column; gap: 12px; }
+        .create-form input { padding: 12px; background: #0d0d12; border: 1px solid #333; color: #fff; border-radius: 8px; font-size: 14px; }
+        .create-form input:focus { border-color: #e91e63; outline: none; }
+        .btn { padding: 12px 24px; border-radius: 8px; border: none; cursor: pointer; font-size: 14px; font-weight: 500; transition: all 0.2s; }
+        .btn-primary { background: linear-gradient(135deg, #e91e63, #f44); color: #fff; }
+        .btn-primary:hover { transform: scale(1.02); }
+        .btn-primary:disabled { background: #333; color: #666; cursor: not-allowed; transform: none; }
+        .btn-secondary { background: #222; color: #888; border: 1px solid #333; }
+        .btn-secondary:hover { border-color: #e91e63; color: #e91e63; }
+        
+        .cinema-player { display: none; }
+        .cinema-player.active { display: block; }
+        .video-container { background: #000; border-radius: 12px; overflow: hidden; margin-bottom: 16px; position: relative; }
+        .video-container video { width: 100%; max-height: 60vh; background: #000; }
+        .video-placeholder { height: 300px; display: flex; align-items: center; justify-content: center; color: #666; }
+        
+        .viewer-list { display: flex; flex-wrap: wrap; gap: 8px; }
+        .viewer-item { background: #1a1a22; padding: 6px 12px; border-radius: 6px; font-size: 12px; display: flex; align-items: center; gap: 6px; }
+        .viewer-item.host { border: 1px solid #ffd700; color: #ffd700; }
+        .viewer-item .status { width: 8px; height: 8px; border-radius: 50%; background: #4caf50; }
+        
+        .chat-messages { height: 200px; overflow-y: auto; background: #0a0a12; border-radius: 8px; padding: 10px; margin-bottom: 10px; }
+        .chat-msg { margin: 4px 0; font-size: 13px; }
+        .chat-msg .sender { color: #e91e63; }
+        .chat-msg .text { color: #ccc; white-space: pre-wrap; word-break: break-word; }
+        .chat-msg .copy-btn { color: #666; margin-left: 8px; cursor: pointer; font-size: 11px; opacity: 0.6; transition: opacity 0.2s; }
+        .chat-msg .copy-btn:hover { opacity: 1; color: #e91e63; }
+        .chat-msg .copied { color: #4caf50 !important; opacity: 1; }
+        .chat-msg .time { color: #666; font-size: 11px; margin-left: 8px; }
+        .chat-input { display: flex; gap: 8px; }
+        .chat-input input { flex: 1; padding: 10px; background: #1a1a22; border: 1px solid #333; color: #fff; border-radius: 6px; }
+        
+        .topology-info { background: #1a1a22; border-radius: 8px; padding: 12px; margin-top: 12px; }
+        .topology-info h4 { font-size: 12px; color: #888; margin-bottom: 8px; }
+        .topology-diagram { font-family: monospace; font-size: 11px; color: #4caf50; white-space: pre; }
+        
+        .transfer-progress { background: #1a1a22; border-radius: 8px; padding: 12px; margin-top: 12px; display: none; }
+        .transfer-progress.active { display: block; }
+        .transfer-progress .progress-bar { height: 4px; background: #333; border-radius: 2px; margin-top: 8px; }
+        .transfer-progress .progress-fill { height: 100%; background: #e91e63; border-radius: 2px; width: 0%; transition: width 0.3s; }
+        .transfer-progress .progress-text { font-size: 12px; color: #888; margin-top: 4px; }
+        
+        
+        .pending-viewers { background: #1a1a22; border-radius: 8px; padding: 12px; margin-top: 12px; }
+        .pending-viewers h4 { font-size: 12px; color: #ff9800; margin-bottom: 8px; }
+        .pending-item { display: flex; align-items: center; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid #222; }
+        .pending-item:last-child { border-bottom: none; }
+        .pending-item .ip { color: #ff9800; font-size: 11px; }
+        .pending-item .btn-block { background: #f44336; color: #fff; border: none; padding: 4px 10px; border-radius: 4px; cursor: pointer; font-size: 11px; }
+        .pending-item .btn-block:hover { background: #d32f2f; }
+
+        .toast { position: fixed; top: 20px; left: 50%; transform: translateX(-50%); background: rgba(0,0,0,0.9); color: #fff; padding: 12px 24px; border-radius: 25px; font-size: 13px; z-index: 1000; opacity: 0; pointer-events: none; }
+        .toast.show { opacity: 1; }
+        
+        @media (max-width: 800px) { .main-content { grid-template-columns: 1fr; } }
+    </style>
+    <link rel="stylesheet" href="/static/css/mobile.css?v=20261103-1">
+<style id="jm-mobile-inline">
+/* 手机竖屏适配：让电脑端网页在手机上不用反复放大缩小。 */
+#jmZoomToBottom {
+  display: none !important;
+}
+@media (max-width: 820px) {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+  body {
+    font-size: 15px !important;
+    line-height: 1.5;
+  }
+  .main-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 12px !important;
+  }
+  .jm-home-card:not(.jm-zoomed):not(.cinema-expanded):not(.chat-expanded) {
+    aspect-ratio: auto !important;
+    min-height: 230px !important;
+    max-height: none !important;
+  }
+  .main-grid .jm-home-card:not(.jm-zoomed):not(.cinema-expanded):not(.chat-expanded) *:not(.card-title):not(.card-title *):not(button):not(input):not(select):not(textarea) {
+    font-size: 13px !important;
+    line-height: 1.5 !important;
+  }
+  .main-grid .jm-home-card:not(.jm-zoomed):not(.cinema-expanded):not(.chat-expanded) .card-title,
+  .main-grid .jm-home-card:not(.jm-zoomed):not(.cinema-expanded):not(.chat-expanded) .app-mini-head > span,
+  .main-grid .jm-home-card:not(.jm-zoomed):not(.cinema-expanded):not(.chat-expanded) .mcp-entry-left b {
+    font-size: 18px !important;
+    line-height: 1.25 !important;
+  }
+  .main-grid .jm-home-card:not(.jm-zoomed):not(.cinema-expanded):not(.chat-expanded) .card-title > i,
+  .main-grid .jm-home-card:not(.jm-zoomed):not(.cinema-expanded):not(.chat-expanded) .app-mini-head > i,
+  .main-grid .jm-home-card:not(.jm-zoomed):not(.cinema-expanded):not(.chat-expanded) .mcp-entry-left > i {
+    width: 20px !important;
+    height: 20px !important;
+    font-size: 16px !important;
+  }
+  .card-title {
+    font-size: 18px !important;
+  }
+  .card-body,
+  .diag-mini-row,
+  .diag-mini-row b,
+  .mcp-lines,
+  .log-item,
+  .log-detail,
+  .file-list,
+  .file-list td,
+  .file-list th {
+    font-size: 13px !important;
+  }
+  button {
+    font-size: 14px !important;
+    min-height: 40px;
+  }
+  input:not([type=checkbox]):not([type=radio]), select, textarea {
+    font-size: 16px !important;
+    min-height: 40px;
+  }
+  .card-header {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: inherit;
+  }
+  .jm-zoom-overlay {
+    padding: 0 !important;
+    align-items: stretch !important;
+  }
+  .jm-zoom-panel {
+    width: 100vw !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    border-radius: 0 !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch;
+    padding-top: calc(56px + env(safe-area-inset-top, 0px)) !important;
+    padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px)) !important;
+    box-sizing: border-box;
+  }
+  .jm-zoom-panel > .card {
+    border-radius: 0 !important;
+    min-height: 0 !important;
+  }
+  .jm-zoom-panel .card-header {
+    top: 60px !important;
+    padding-right: 70px !important;
+  }
+  .jm-zoom-panel > .card.jm-zoomed *:not(.card-title):not(.card-title *) {
+    font-size: 14px !important;
+    line-height: 1.55 !important;
+  }
+  #jmZoomOverlay .jm-zoom-panel > .card.jm-zoomed *:not(.card-title):not(.card-title *) {
+    font-size: 14px !important;
+    line-height: 1.55 !important;
+  }
+  .jm-zoom-close {
+    position: fixed !important;
+    top: calc(8px + env(safe-area-inset-top, 0px)) !important;
+    right: 10px !important;
+    left: auto !important;
+    width: 48px !important;
+    height: 48px !important;
+    font-size: 28px !important;
+    line-height: 44px !important;
+    border-radius: 50% !important;
+    z-index: 10050 !important;
+    display: none;
+    box-shadow: 0 4px 16px rgba(0,0,0,.5);
+  }
+  .jm-zoom-overlay.show ~ .jm-zoom-close {
+    display: block !important;
+  }
+  .jm-zoom-back,
+  #jmZoomToBottom {
+    position: fixed !important;
+    z-index: 10050 !important;
+    width: 48px !important;
+    height: 48px !important;
+    border-radius: 50% !important;
+    border: 1px solid rgba(255,255,255,.2) !important;
+    background: rgba(18,22,27,.9) !important;
+    color: #e5e7eb !important;
+    font-size: 22px !important;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 4px 16px rgba(0,0,0,.45);
+  }
+  #jmZoomToBottom {
+    right: 14px !important;
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+  #jmZoomToBottom.show {
+    display: flex !important;
+  }
+  #communitySection.chat-expanded .chat-jump {
+    position: fixed !important;
+    right: 14px !important;
+    bottom: calc(84px + env(safe-area-inset-bottom, 0px)) !important;
+    width: 46px !important;
+    height: 46px !important;
+    z-index: 10040 !important;
+    font-size: 18px !important;
+    box-shadow: 0 4px 16px rgba(0,0,0,.45);
+  }
+  #communitySection.chat-expanded .chat-jump.show {
+    display: flex !important;
+  }
+  #diagResultBar {
+    left: 10px !important;
+    right: 10px !important;
+    bottom: calc(86px + env(safe-area-inset-bottom, 0px)) !important;
+    font-size: 13px !important;
+    padding: 10px 12px !important;
+    flex-wrap: wrap;
+  }
+  #diagResultBarClose {
+    font-size: 26px !important;
+    line-height: 1 !important;
+    padding: 0 8px !important;
+    min-width: 34px;
+    text-align: center;
+  }
+  #diagResultBarGo {
+    white-space: nowrap;
+  }
+  #communitySection.chat-expanded .chat-messages {
+    max-height: calc(100dvh - 250px) !important;
+  }
+}
+
+</style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1><a href="/" title="返回首页"><i class="fas fa-arrow-left"></i></a> <i class="fas fa-film"></i> P2P影院</h1>
+            <div id="roomStatus" style="color:#888;font-size:14px"></div>
+        </div>
+        
+        <!-- IPv6检测 -->
+        <div class="ipv6-check" id="ipv6Check">
+            <i class="fas fa-spinner fa-spin"></i>
+            <h3>检测IPv6...</h3>
+            <p>请稍候</p>
+        </div>
+        
+        <!-- 大厅 -->
+        <div class="main-content" id="lobbyView">
+            <div class="left-col">
+                <div class="card">
+                    <div class="card-header"><div class="card-title"><i class="fas fa-plus"></i> 创建影院</div></div>
+                    <div class="create-form">
+                        <input type="text" id="videoName" placeholder="影片名称（可选）">
+                        <button class="btn btn-primary" id="createBtn" onclick="createRoom()" disabled><i class="fas fa-video"></i> 创建房间</button>
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="card-header">
+                        <div class="card-title"><i class="fas fa-door-open"></i> 影院大厅</div>
+                        <button class="btn btn-secondary" onclick="loadRooms()"><i class="fas fa-sync"></i></button>
+                    </div>
+                    <div class="room-list" id="roomList"></div>
+                </div>
+            </div>
+            <div class="right-col">
+                <div class="card">
+                    <div class="card-header"><div class="card-title"><i class="fas fa-info-circle"></i> 使用说明</div></div>
+                    <div style="font-size:13px;color:#888;line-height:1.8">
+                        <p><strong style="color:#e91e63">房主：</strong></p>
+                        <p>1. 确保已开启IPv6</p>
+                        <p>2. 创建房间并选择视频文件</p>
+                        <p>3. 分享房间ID给朋友</p>
+                        <p style="margin-top:16px"><strong style="color:#e91e63">观众：</strong></p>
+                        <p>1. 确保已开启IPv6</p>
+                        <p>2. 输入房间ID加入</p>
+                        <p>3. P2P传输，不消耗房主带宽</p>
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="card-header"><div class="card-title"><i class="fas fa-sign-in-alt"></i> 加入影院</div></div>
+                    <div class="create-form">
+                        <input type="text" id="joinRoomId" placeholder="输入房间ID">
+                        <button class="btn btn-primary" id="joinBtn" onclick="joinRoom()" disabled><i class="fas fa-sign-in-alt"></i> 加入房间</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 播放器 -->
+        <div class="cinema-player" id="playerView">
+            <div class="video-container">
+                <video id="videoPlayer" controls></video>
+                <div class="video-placeholder" id="videoPlaceholder">
+                    <div style="text-align:center">
+                        <i class="fas fa-film" style="font-size:48px;margin-bottom:16px"></i>
+                        <p id="waitingText">等待房主选择影片...</p>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="main-content">
+                <div class="left-col">
+                    <div class="card">
+                        <div class="card-header">
+                            <div class="card-title"><i class="fas fa-users"></i> 观众 <span id="viewerCount">0</span></div>
+                        </div>
+                        <div class="viewer-list" id="viewerList"></div>
+                        <div class="topology-info">
+                            <h4><i class="fas fa-network-wired"></i> P2P拓扑</h4>
+                            <div class="topology-diagram" id="topologyDiagram">连接中...</div>
+                        </div>
+                        <div class="transfer-progress" id="transferProgress">
+                            <div style="font-size:12px;color:#888">传输进度</div>
+                            <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+                            <div class="progress-text" id="progressText">0%</div>
+                        </div>
+                    </div>
+                </div>
+                <div class="right-col">
+                    <div class="card">
+                        <div class="card-header"><div class="card-title"><i class="fas fa-comments"></i> 聊天</div></div>
+                        <div class="chat-messages" id="chatMsgs"></div>
+                        <div class="chat-input">
+                            <textarea id="chatInput" placeholder="发送消息..." rows="2" enterkeyhint="send" style="flex:1;padding:10px;background:#1a1a22;border:1px solid #333;color:#fff;border-radius:6px;resize:none;font-size:14px;" onkeydown="handleChatKey(event)"><button class="btn-mini" onclick="insertNewline()" title="换行" style="margin-left:4px;padding:4px 8px;background:#333;border:none;color:#888;border-radius:4px;cursor:pointer">↵</button></textarea>
+                            <button class="btn btn-primary" onclick="sendChat()">发送</button>
+                        </div>
+                    </div>
+                    <button class="btn btn-secondary" style="width:100%" onclick="leaveRoom()"><i class="fas fa-sign-out-alt"></i> 离开影院</button>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <div class="toast" id="toast"></div>
+    <input type="file" id="videoFile" accept="video/*" hidden onchange="handleVideoFile(this.files[0])">
+
+    <script>
+    // 状态
+    let myIPv6 = null;
+    let isHost = false;
+    let roomId = null;
+    let ws = null;
+    let peerConnections = {};
+    let videoFile = null;
+    let dataChannels = {};
+    let receivedChunks = [];
+    let receivedSize = 0;
+    let totalSize = 0;
+    let mediaSource = null;
+    let sourceBuffer = null;
+    let videoMimeType = 'video/mp4';
+    let bandwidth = { up: 0, down: 0, lastCheck: 0 };
+    let bufferQueue = [];
+    let isBuffering = false;
+    let parentPeer = null;  // 当前传输数据的父节点
+    let childPeers = [];    // 从我获取数据的子节点
+    const CHUNK_SIZE = 16384;
+    const BUFFER_THRESHOLD = 3; // 缓冲多少秒后开始播放 // 16KB per chunk
+
+    // 初始化
+    checkIPv6();
+    loadRooms();
+
+    // 检测IPv6
+    async function checkIPv6() {
+        const check = document.getElementById('ipv6Check');
+        try {
+            const r = await fetch('/transfer/net');
+            const d = await r.json();
+            const ipv6List = d.v6 || [];
+            if (ipv6List.length > 0) {
+                myIPv6 = ipv6List.find(ip => !ip.startsWith('fe80') && !ip.startsWith('::1')) || ipv6List[0];
+                check.className = 'ipv6-check success';
+                check.innerHTML = `<i class="fas fa-check-circle"></i><h3>IPv6 已就绪</h3><p>您已具备P2P传输能力</p><div class="ipv6-addr">${myIPv6}</div>`;
+                document.getElementById('createBtn').disabled = false;
+                document.getElementById('joinBtn').disabled = false;
+            } else {
+                check.className = 'ipv6-check error';
+                check.innerHTML = `<i class="fas fa-times-circle"></i><h3>未检测到IPv6</h3><p>请确保已开启IPv6</p>`;
+            }
+        } catch(e) {
+            check.className = 'ipv6-check error';
+            check.innerHTML = `<i class="fas fa-times-circle"></i><h3>网络检测失败</h3><p>无法连接到服务器</p>`;
+        }
+    }
+
+    // 加载房间
+    async function loadRooms() {
+        try {
+            const r = await fetch('/cinema/rooms');
+            const d = await r.json();
+            const container = document.getElementById('roomList');
+            if (d.rooms.length === 0) {
+                container.innerHTML = '<div class="room-empty"><i class="fas fa-door-closed" style="font-size:32px;margin-bottom:12px"></i><p>暂无影院房间</p></div>';
+                return;
+            }
+            container.innerHTML = d.rooms.map(room => `
+                <div class="room-item" onclick="joinRoomById('${room.room_id}')">
+                    <div class="room-name">${room.video_name}</div>
+                    <div class="room-info"><span><i class="fas fa-users"></i> ${room.viewer_count}人</span><span><i class="fas fa-hashtag"></i> ${room.room_id}</span></div>
+                </div>
+            `).join('');
+        } catch(e) {}
+    }
+
+    // 创建房间
+    async function createRoom() {
+        if (!myIPv6) { showToast('需要IPv6'); return; }
+        const videoName = document.getElementById('videoName').value || '未命名影片';
+        try {
+            const r = await fetch(`/cinema/create?video_name=${encodeURIComponent(videoName)}&host_ipv6=${encodeURIComponent(myIPv6)}`, {method:'POST'});
+            const d = await r.json();
+            if (d.ok) {
+                roomId = d.room_id;
+                isHost = true;
+                showToast(`房间已创建: ${roomId}`);
+                connectRoom(roomId);
+                document.getElementById('videoFile').click();
+            } else {
+                showToast(d.msg || '创建失败');
+            }
+        } catch(e) { showToast('创建失败'); }
+    }
+
+    // 处理视频文件
+    function handleVideoFile(file) {
+        if (!file) return;
+        videoFile = file;
+        const player = document.getElementById('videoPlayer');
+        player.src = URL.createObjectURL(file);
+        document.getElementById('videoPlaceholder').style.display = 'none';
+        player.style.display = 'block';
+        showToast(`已选择: ${file.name}`);
+        
+        // 通知观众视频信息
+        if (ws && ws.readyState === 1) {
+            ws.send(JSON.stringify({
+                type: 'video_info',
+                name: file.name,
+                size: file.size,
+                duration: player.duration || 0
+            }));
+        }
+    }
+
+    // 加入房间
+    function joinRoom() {
+        const id = document.getElementById('joinRoomId').value.trim().toUpperCase();
+        if (!id) { showToast('请输入房间ID'); return; }
+        joinRoomById(id);
+    }
+
+    function joinRoomById(id) {
+        if (!myIPv6) { showToast('需要IPv6'); return; }
+        roomId = id;
+        isHost = false;
+        connectRoom(id);
+    }
+
+    // 连接房间
+    function connectRoom(id) {
+        ws = new WebSocket(`${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/cinema/room/${id}`);
+        ws.onopen = () => {
+            ws.send(JSON.stringify({type:'init', ipv6:myIPv6}));
+            document.getElementById('lobbyView').style.display = 'none';
+            document.getElementById('playerView').classList.add('active');
+            document.getElementById('roomStatus').textContent = `房间: ${id}`;
+            if (isHost) {
+                document.getElementById('roomStatus').innerHTML = `房间: ${id} <span style="color:#ffd700;margin-left:8px">房主</span>`;
+            }
+        };
+        ws.onmessage = (e) => { const msg = JSON.parse(e.data); handleMessage(msg); };
+        ws.onclose = () => { showToast('连接已断开'); backToLobby(); };
+        ws.onerror = () => { showToast('连接失败'); };
+    }
+
+    // 处理消息
+    function handleMessage(msg) {
+        switch(msg.type) {
+            case 'host_joined': showToast('欢迎，房主'); break;
+            case 'pending_viewer': addPendingViewer(msg.ip, msg.ipv6); break;
+            case 'blacklist_update': updateBlacklist(msg.ips); break;
+            case 'viewer_joined':
+                showToast('已加入影院');
+                handleTopology(msg.topology);
+                if (msg.play_state) syncPlayState(msg.play_state);
+                break;
+            case 'play_sync': syncPlayState(msg); break;
+            case 'video_info': handleVideoInfo(msg); break;
+            case 'offer': handleOffer(msg); break;
+            case 'answer': handleAnswer(msg); break;
+            case 'candidate': handleCandidate(msg); break;
+            case 'new_topology': handleTopology(msg.topology); break;
+            case 'viewer_entered': addViewer(msg.ip); break;
+            case 'viewer_left': removeViewer(msg.ip); break;
+            case 'chat': addChatMessage(msg.from, msg.text); break;
+            case 'room_closed': showToast(msg.msg || '房间已关闭'); backToLobby(); break;
+            case 'error': showToast(msg.msg); break;
+        }
+    }
+
+    // 待批准观众管理（房主专用）
+    let pendingViewers = {};
+    let blacklistIPs = [];
+    
+    function addPendingViewer(ip, ipv6) {
+        if (!isHost) return;
+        pendingViewers[ip] = ipv6;
+        document.getElementById('pendingPanel').style.display = 'block';
+        const list = document.getElementById('pendingList');
+        const div = document.createElement('div');
+        div.className = 'pending-item';
+        div.id = 'pending-' + ip.replace(/[:.]/g, '_');
+        div.innerHTML = `<span class="ip">${ip}</span><button class="btn-block" onclick="addToBlacklist('${ip}')">拉黑</button>`;
+        list.appendChild(div);
+    }
+    
+    function addToBlacklist(ip) {
+        if (!isHost || !currentRoom) return;
+        fetch(`/cinema/host/blacklist?room_name=${currentRoom}&ip=${ip}`)
+            .then(r => r.json())
+            .then(data => {
+                if (data.ok) {
+                    showToast(`${ip} 已拉黑`);
+                    // 移除pending项
+                    const el = document.getElementById('pending-' + ip.replace(/[:.]/g, '_'));
+                    if (el) el.remove();
+                    delete pendingViewers[ip];
+                    if (Object.keys(pendingViewers).length === 0) {
+                        document.getElementById('pendingPanel').style.display = 'none';
+                    }
+                }
+            });
+    }
+    
+    function updateBlacklist(ips) {
+        blacklistIPs = ips;
+        showToast('黑名单已更新');
+    }
+    
+    // 处理视频信息
+    function handleVideoInfo(msg) {
+        document.getElementById('waitingText').textContent = `准备接收: ${msg.name} (${formatSize(msg.size)})`;
+        totalSize = msg.size;
+        document.getElementById('transferProgress').classList.add('active');
+    }
+
+    // 处理拓扑
+    function handleTopology(topology) {
+        const diagram = document.getElementById('topologyDiagram');
+        const parents = topology.parents || [];
+        
+        let text = '';
+        parents.forEach(p => {
+            text += `${p.is_host?'★房主':'●节点'} ${p.ip}\n`;
+            text += `  IPv6: ${p.ipv6}\n`;
+        });
+        diagram.textContent = text || '直连房主';
+        
+        // 清理旧的子节点关系
+        childPeers = [];
+        
+        // 建立P2P连接
+        parents.forEach(p => {
+            if (!peerConnections[p.ip]) {
+                createPeerConnection(p.ip, p.ipv6, true);
+            }
+            // 记录父节点
+            if (!p.is_host) {
+                parentPeer = p.ip;
+            }
+        });
+        
+        // 更新拓扑图显示
+        updateTopologyDisplay();
+    }
+    
+    // 更新拓扑图显示
+    function updateTopologyDisplay() {
+        const diagram = document.getElementById('topologyDiagram');
+        let text = '';
+        
+        if (isHost) {
+            text = '★ 房主 (你)\n';
+            text += `  IPv6: ${myIPv6}\n`;
+            text += `  子节点: ${childPeers.length}\n`;
+            text += `  上传带宽: ${formatBps(bandwidth.up)}\n`;
+        } else {
+            text = `● 你 (${parentPeer ? '从节点接收' : '直连房主'})\n`;
+            text += `  IPv6: ${myIPv6}\n`;
+            text += `  下载带宽: ${formatBps(bandwidth.down)}\n`;
+            if (childPeers.length > 0) {
+                text += `  为 ${childPeers.length} 人转发\n`;
+            }
+        }
+        
+        diagram.textContent = text;
+    }
+    
+    // 格式化带宽
+    function formatBps(bps) {
+        if (!bps || bps < 0) return '计算中...';
+        if (bps < 1024) return bps.toFixed(0) + ' B/s';
+        if (bps < 1024 * 1024) return (bps / 1024).toFixed(1) + ' KB/s';
+        return (bps / 1024 / 1024).toFixed(2) + ' MB/s';
+    }
+
+    // 创建P2P连接
+    async function createPeerConnection(targetIp, targetIPv6, isInitiator) {
+        const pc = new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});
+        peerConnections[targetIp] = pc;
+        
+        pc.onicecandidate = (e) => {
+            if (e.candidate) ws.send(JSON.stringify({type:'candidate', target:targetIp, candidate:e.candidate.toJSON()}));
+        };
+        
+        if (isInitiator) {
+            // 房主创建数据通道
+            const channel = pc.createDataChannel('video', {ordered:true});
+            channel.binaryType = 'arraybuffer';
+            channel.onopen = () => {
+                console.log('DataChannel opened:', targetIp);
+                dataChannels[targetIp] = channel;
+                // 如果是房主且有视频文件，开始传输
+                if (isHost && videoFile) startFileTransfer(channel);
+            };
+            channel.onmessage = (e) => handleDataMessage(e.data, targetIp);
+        }
+        
+        pc.ondatachannel = (e) => {
+            // 观众接收数据通道
+            const channel = e.channel;
+            channel.binaryType = 'arraybuffer';
+            channel.onopen = () => { dataChannels[targetIp] = channel; };
+            channel.onmessage = (e) => handleDataMessage(e.data, targetIp);
+        };
+        
+        if (isInitiator) {
+            const offer = await pc.createOffer();
+            await pc.setLocalDescription(offer);
+            ws.send(JSON.stringify({type:'offer', target:targetIp, offer:offer}));
+        }
+        return pc;
+    }
+
+    // 开始传输文件
+    async function startFileTransfer(channel) {
+        if (!videoFile) return;
+        
+        // 检测视频类型
+        const ext = videoFile.name.split('.').pop().toLowerCase();
+        videoMimeType = getMimeType(ext);
+        
+        const total = videoFile.size;
+        let sent = 0;
+        let lastTime = Date.now();
+        let lastBytes = 0;
+        const reader = new FileReader();
+        
+        const sendChunk = async (offset) => {
+            if (offset >= total) {
+                channel.send(new TextEncoder().encode('EOF'));
+                // 继续转发给子节点
+                forwardToChildren('EOF', 'string');
+                return;
+            }
+            
+            const slice = videoFile.slice(offset, offset + CHUNK_SIZE);
+            reader.onload = (e) => {
+                if (channel.readyState === 'open') {
+                    channel.send(e.target.result);
+                    sent = offset + CHUNK_SIZE;
+                    updateProgress(sent, total);
+                    
+                    // 计算带宽
+                    const now = Date.now();
+                    if (now - lastTime >= 1000) {
+                        bandwidth.up = (sent - lastBytes) / ((now - lastTime) / 1000);
+                        lastTime = now;
+                        lastBytes = sent;
+                    }
+                    
+                    // 转发给子节点
+                    forwardToChildren(e.target.result, 'arraybuffer');
+                    
+                    sendChunk(sent);
+                }
+            };
+            reader.readAsArrayBuffer(slice);
+        };
+        
+        // 发送文件信息
+        const fileInfo = JSON.stringify({
+            type: 'file_info',
+            name: videoFile.name,
+            size: videoFile.size,
+            mime: videoMimeType
+        });
+        channel.send(new TextEncoder().encode(fileInfo));
+        forwardToChildren(fileInfo, 'string');
+        
+        await new Promise(r => setTimeout(r, 100));
+        sendChunk(0);
+    }
+    
+    // 转发给子节点
+    function forwardToChildren(data, type) {
+        Object.entries(dataChannels).forEach(([ip, channel]) => {
+            if (channel.readyState === 'open' && childPeers.includes(ip)) {
+                try {
+                    if (type === 'string') {
+                        channel.send(new TextEncoder().encode(data));
+                    } else {
+                        channel.send(data);
+                    }
+                } catch(e) {}
+            }
+        });
+    }
+    
+    // 获取MIME类型
+    function getMimeType(ext) {
+        const types = {
+            'mp4': 'video/mp4',
+            'webm': 'video/webm',
+            'mkv': 'video/x-matroska',
+            'avi': 'video/x-msvideo',
+            'mov': 'video/quicktime',
+            'm4v': 'video/mp4',
+            'ogv': 'video/ogg',
+            '3gp': 'video/3gpp'
+        };
+        return types[ext] || 'video/mp4';
+    }
+
+    // 处理数据消息
+    function handleDataMessage(data, fromIp) {
+        if (typeof data === 'string' || data instanceof Uint8Array) {
+            let msg;
+            try {
+                const text = data instanceof Uint8Array ? new TextDecoder().decode(data) : data;
+                msg = JSON.parse(text);
+            } catch(e) {
+                if (data === 'EOF' || (data instanceof Uint8Array && new TextDecoder().decode(data) === 'EOF')) {
+                    handleEOF();
+                }
+                return;
+            }
+            
+            if (msg.type === 'file_info') {
+                totalSize = msg.size;
+                videoMimeType = msg.mime || 'video/mp4';
+                receivedChunks = [];
+                receivedSize = 0;
+                bufferQueue = [];
+                document.getElementById('waitingText').textContent = `接收中: ${msg.name}`;
+                document.getElementById('transferProgress').classList.add('active');
+                
+                // 设置父节点
+                parentPeer = fromIp;
+                
+                // 初始化MediaSource
+                initMediaSource();
+                
+                // 转发给子节点
+                forwardToChildren(JSON.stringify(msg), 'string');
+            }
+        } else {
+            // 接收到视频分片
+            receivedSize += data.byteLength;
+            updateProgress(receivedSize, totalSize);
+            
+            // 添加到缓冲队列
+            bufferQueue.push(data);
+            
+            // 尝试追加到SourceBuffer
+            appendToBuffer();
+            
+            // 转发给子节点
+            forwardToChildren(data, 'arraybuffer');
+        }
+    }
+    
+    // 追加到缓冲区
+    function appendToBuffer() {
+        if (!sourceBuffer || isBuffering || bufferQueue.length === 0) return;
+        
+        if (sourceBuffer.updating) {
+            isBuffering = true;
+            sourceBuffer.onupdateend = () => {
+                isBuffering = false;
+                appendToBuffer();
+            };
+            return;
+        }
+        
+        try {
+            const chunk = bufferQueue.shift();
+            sourceBuffer.appendBuffer(chunk);
+            
+            // 计算带宽
+            const now = Date.now();
+            if (bandwidth.lastCheck && now - bandwidth.lastCheck >= 1000) {
+                bandwidth.down = receivedSize / ((now - bandwidth.lastCheck) / 1000);
+            }
+            bandwidth.lastCheck = now;
+        } catch(e) {
+            console.log('Buffer append error:', e);
+        }
+    }
+    
+    // 处理传输完成
+    function handleEOF() {
+        document.getElementById('progressText').textContent = '完成!';
+        
+        // 等待缓冲区处理完成
+        setTimeout(() => {
+            if (mediaSource && mediaSource.readyState === 'open') {
+                try {
+                    mediaSource.endOfStream();
+                } catch(e) {}
+            }
+        }, 1000);
+        
+        // 转发EOF给子节点
+        forwardToChildren('EOF', 'string');
+    }
+
+    // 初始化MediaSource
+    function initMediaSource() {
+        mediaSource = new MediaSource();
+        const player = document.getElementById('videoPlayer');
+        player.src = URL.createObjectURL(mediaSource);
+        
+        mediaSource.onsourceopen = () => {
+            try {
+                // 尝试创建SourceBuffer
+                sourceBuffer = mediaSource.addSourceBuffer(videoMimeType);
+                
+                sourceBuffer.onupdateend = () => {
+                    isBuffering = false;
+                    appendToBuffer();
+                    
+                    // 检查缓冲是否足够开始播放
+                    if (player.buffered.length > 0) {
+                        const bufferedEnd = player.buffered.end(player.buffered.length - 1);
+                        if (bufferedEnd > BUFFER_THRESHOLD && player.paused) {
+                            document.getElementById('videoPlaceholder').style.display = 'none';
+                            player.style.display = 'block';
+                        }
+                    }
+                };
+                
+                sourceBuffer.onerror = (e) => {
+                    console.log('SourceBuffer error:', e);
+                    // 回退到Blob方式
+                    fallbackToBlob();
+                };
+                
+            } catch(e) {
+                console.log('MediaSource not supported for this format, falling back to Blob');
+                fallbackToBlob();
+            }
+        };
+    }
+    
+    // 回退到Blob方式
+    function fallbackToBlob() {
+        receivedChunks = [];
+        // 修改数据处理方式
+        const originalHandler = handleDataMessage;
+        handleDataMessage = function(data, fromIp) {
+            if (typeof data === 'string' || data instanceof Uint8Array) {
+                let msg;
+                try {
+                    const text = data instanceof Uint8Array ? new TextDecoder().decode(data) : data;
+                    msg = JSON.parse(text);
+                } catch(e) {
+                    if (data === 'EOF') {
+                        finishBlobVideo();
+                    }
+                    return;
+                }
+                if (msg.type === 'file_info') {
+                    totalSize = msg.size;
+                    videoMimeType = msg.mime || 'video/mp4';
+                    receivedChunks = [];
+                    receivedSize = 0;
+                    document.getElementById('waitingText').textContent = `接收中: ${msg.name}`;
+                    document.getElementById('transferProgress').classList.add('active');
+                }
+            } else {
+                receivedChunks.push(data);
+                receivedSize += data.byteLength;
+                updateProgress(receivedSize, totalSize);
+            }
+        };
+    }
+    
+    // Blob方式完成
+    function finishBlobVideo() {
+        if (receivedChunks.length > 0) {
+            const blob = new Blob(receivedChunks, {type: videoMimeType});
+            const player = document.getElementById('videoPlayer');
+            player.src = URL.createObjectURL(blob);
+            document.getElementById('videoPlaceholder').style.display = 'none';
+            player.style.display = 'block';
+            document.getElementById('progressText').textContent = '完成!';
+        }
+    }
+
+    // 更新进度
+    function updateProgress(current, total) {
+        const pct = total > 0 ? Math.round(current / total * 100) : 0;
+        document.getElementById('progressFill').style.width = pct + '%';
+        document.getElementById('progressText').textContent = `${formatSize(current)} / ${formatSize(total)} (${pct}%)`;
+    }
+
+    // 处理offer
+    async function handleOffer(msg) {
+        const pc = new RTCPeerConnection({iceServers:[{urls:'stun:stun.l.google.com:19302'}]});
+        peerConnections[msg.from] = pc;
+        
+        pc.onicecandidate = (e) => {
+            if (e.candidate) ws.send(JSON.stringify({type:'candidate', target:msg.from, candidate:e.candidate.toJSON()}));
+        };
+        
+        pc.ondatachannel = (e) => {
+            const channel = e.channel;
+            channel.binaryType = 'arraybuffer';
+            channel.onopen = () => { dataChannels[msg.from] = channel; };
+            channel.onmessage = (ev) => handleDataMessage(ev.data, msg.from);
+        };
+        
+        await pc.setRemoteDescription(new RTCSessionDescription(msg.offer));
+        const answer = await pc.createAnswer();
+        await pc.setLocalDescription(answer);
+        ws.send(JSON.stringify({type:'answer', target:msg.from, answer:answer}));
+    }
+
+    // 处理answer
+    async function handleAnswer(msg) {
+        const pc = peerConnections[msg.from];
+        if (pc) await pc.setRemoteDescription(new RTCSessionDescription(msg.answer));
+    }
+
+    // 处理ICE候选
+    async function handleCandidate(msg) {
+        const pc = peerConnections[msg.from];
+        if (pc) await pc.addIceCandidate(new RTCIceCandidate(msg.candidate));
+    }
+
+    // 同步播放状态
+    function syncPlayState(state) {
+        const player = document.getElementById('videoPlayer');
+        if (!isHost && !player.src && state.current_time > 0) {
+            document.getElementById('waitingText').textContent = `等待视频流... (${formatTime(state.current_time)})`;
+            return;
+        }
+        if (Math.abs(player.currentTime - state.current_time) > 1) player.currentTime = state.current_time;
+        if (state.playing && player.paused) player.play().catch(()=>{});
+        else if (!state.playing && !player.paused) player.pause();
+    }
+
+    // 房主广播播放状态
+    function broadcastPlayState() {
+        if (!isHost || !ws || ws.readyState !== 1) return;
+        const player = document.getElementById('videoPlayer');
+        ws.send(JSON.stringify({
+            type: 'play_state',
+            playing: !player.paused,
+            current_time: player.currentTime,
+            duration: player.duration
+        }));
+    }
+
+    // 添加/移除观众
+    function addViewer(ip) {
+        const list = document.getElementById('viewerList');
+        const div = document.createElement('div');
+        div.className = 'viewer-item';
+        div.id = 'viewer-' + ip.replace(/[:.]/g, '_');
+        div.innerHTML = `<div class="status"></div>${ip}`;
+        list.appendChild(div);
+        document.getElementById('viewerCount').textContent = list.children.length;
+    }
+    function removeViewer(ip) {
+        const el = document.getElementById('viewer-' + ip.replace(/[:.]/g, '_'));
+        if (el) el.remove();
+        document.getElementById('viewerCount').textContent = document.getElementById('viewerList').children.length;
+    }
+
+    // 处理聊天键盘事件
+    function handleChatKey(e) {
+        // 手机端：Enter直接发送
+        if (e.key === 'Enter' && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
+            const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent);
+            if (isMobile) {
+                e.preventDefault();
+                sendChat();
+                return;
+            }
+        }
+        // PC端：Ctrl+Enter发送，普通Enter换行
+        if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
+            e.preventDefault();
+            sendChat();
+        }
+    }
+
+    // 聊天
+    function sendChat() {
+        const input = document.getElementById('chatInput');
+        const text = input.value.trim();
+        if (!text || !ws) return;
+        ws.send(JSON.stringify({type:'chat', text:text}));
+        addChatMessage(isHost ? '房主' : '我', text);
+        input.value = '';
+    }
+    function addChatMessage(sender, text) {
+        const container = document.getElementById('chatMsgs');
+        const div = document.createElement('div');
+        div.className = 'chat-msg';
+        // 安全DOM注入 - 物理阻绝XSS
+        const senderSpan = document.createElement('span');
+        senderSpan.className = 'sender';
+        senderSpan.textContent = sender + ':';
+        const textSpan = document.createElement('span');
+        textSpan.className = 'text';
+        textSpan.textContent = text; // 浏览器自动HTML实体转义
+        const timeSpan = document.createElement('span');
+        timeSpan.className = 'time';
+        timeSpan.textContent = new Date().toLocaleTimeString();
+        // 复制按钮 - 多层兼容处理
+        const copyBtn = document.createElement('span');
+        copyBtn.className = 'copy-btn';
+        copyBtn.innerHTML = '⧉';
+        copyBtn.title = '复制';
+        copyBtn.onclick = function() {
+            let success = false;
+            // 方法1：现代 Clipboard API
+            try {
+                if (navigator.clipboard && navigator.clipboard.writeText) {
+                    navigator.clipboard.writeText(text);
+                    success = true;
+                }
+            } catch(e) {}
+            // 方法2：execCommand fallback
+            if (!success) {
+                try {
+                    const ta = document.createElement('textarea');
+                    ta.value = text;
+                    ta.style.position = 'fixed';
+                    ta.style.opacity = '0';
+                    ta.style.left = '0';
+                    ta.style.top = '0';
+                    document.body.appendChild(ta);
+                    ta.focus();
+                    ta.select();
+                    ta.setSelectionRange(0, 99999);
+                    success = document.execCommand('copy');
+                    document.body.removeChild(ta);
+                } catch(e) {}
+            }
+            // 显示结果
+            if (success) {
+                copyBtn.innerHTML = '✓';
+                copyBtn.classList.add('copied');
+                setTimeout(() => {
+                    copyBtn.innerHTML = '⧉';
+                    copyBtn.classList.remove('copied');
+                }, 1500);
+            } else {
+                // 最终 fallback：提示用户手动复制
+                alert('复制失败，请手动长按消息复制：\n' + text);
+            }
+        };
+        div.appendChild(senderSpan);
+        div.appendChild(textSpan);
+        div.appendChild(timeSpan);
+        div.appendChild(copyBtn);
+        container.appendChild(div);
+        container.scrollTop = 9999;
+    }
+
+    // 离开房间
+    function leaveRoom() {
+        if (ws) { ws.close(); ws = null; }
+        Object.values(peerConnections).forEach(pc => pc.close());
+        peerConnections = {};
+        dataChannels = {};
+        backToLobby();
+    }
+    function backToLobby() {
+        document.getElementById('lobbyView').style.display = 'grid';
+        document.getElementById('playerView').classList.remove('active');
+        document.getElementById('roomStatus').textContent = '';
+        document.getElementById('videoPlayer').style.display = 'none';
+        document.getElementById('videoPlaceholder').style.display = 'flex';
+        document.getElementById('videoPlayer').src = '';
+        roomId = null;
+        isHost = false;
+        loadRooms();
+    }
+
+    // 工具函数
+    function formatTime(s) { if(!s||isNaN(s)) return '0:00'; return `${Math.floor(s/60)}:${Math.floor(s%60).toString().padStart(2,'0')}`; }
+    function formatSize(b) { if(!b) return '0 B'; const s=['B','KB','MB','GB']; const i=Math.floor(Math.log(b)/Math.log(1024)); return (b/Math.pow(1024,i)).toFixed(1)+' '+s[i]; }
+    function showToast(msg) { const t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show'); setTimeout(()=>t.classList.remove('show'), 2000); }
+
+    // 房主播放事件
+    document.getElementById('videoPlayer').addEventListener('play', broadcastPlayState);
+    document.getElementById('videoPlayer').addEventListener('pause', broadcastPlayState);
+    document.getElementById('videoPlayer').addEventListener('timeupdate', () => {
+        if (isHost && !document.getElementById('videoPlayer').dataset.lastBroadcast || Date.now() - parseInt(document.getElementById('videoPlayer').dataset.lastBroadcast||0) > 5000) {
+            broadcastPlayState();
+            document.getElementById('videoPlayer').dataset.lastBroadcast = Date.now().toString();
+        }
+    });
+    </script>
+</body>
+</html>

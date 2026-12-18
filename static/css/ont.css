@@ -1,0 +1,337 @@
+/* P2.1 光猫只读面板：小浮层，不是全屏遮罩 */
+/* 20261121 批次3：功能按钮由蓝色改绿色（正常/主操作），危险操作才用红 */
+.ont-func {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 32px;
+  font-size: 12px;
+  line-height: 1;
+  padding: 0 10px;
+  border: 1px solid rgba(34, 197, 94, .5);
+  border-radius: 6px;
+  color: #22c55e;
+  background: rgba(34, 197, 94, .08);
+  cursor: pointer;
+  white-space: nowrap;
+  user-select: none;
+  min-width: 44px;
+  box-sizing: border-box;
+  text-align: center;
+}
+.ont-func:hover { background: rgba(34, 197, 94, .16); }
+.ont-func.suspect {
+  border-style: dashed;
+  color: #d4a72c;
+  border-color: rgba(212, 167, 44, .55);
+  background: rgba(212, 167, 44, .08);
+}
+.ont-func:focus { outline: none; }
+.ont-func:focus-visible { outline: 2px solid #60a5fa; outline-offset: 2px; }
+/* 设备行右侧操作区不要被压缩，避免“功能?”贴到卡片边缘被裁掉 */
+#lan-devices-area .lan-rowv2 { padding-right: 10px; }
+#lan-devices-area .lan-actions { flex: 0 0 auto; }
+#lan-devices-area .ont-func { margin-left: 2px; }
+
+.ont-popover {
+  position: fixed;
+  width: 460px;
+  max-height: min(70vh, 620px);
+  display: none;
+  flex-direction: column;
+  background: #0b0e11;
+  border: 1px solid #26303a;
+  border-radius: 10px;
+  box-shadow: 0 16px 48px rgba(0, 0, 0, .55);
+  z-index: 9000;
+  color: #e5e7eb;
+  font-size: 12px;
+  text-align: left;
+}
+.ont-pop-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid #1f262e;
+}
+.ont-pop-title {
+  flex: 1;
+  min-width: 0;
+  font-weight: 700;
+  font-size: 20px;
+  line-height: 1.25;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* 关闭按钮统一 32×32 ghost，和放大卡、通知条同一形态 */
+.ont-pop-close {
+  flex: 0 0 32px;
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 0;
+  border-radius: 6px;
+  color: #9ba3ad;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0;
+  box-sizing: border-box;
+}
+.ont-pop-close:hover { background: rgba(255, 255, 255, .08); color: #fff; }
+.ont-pop-body {
+  padding: 10px 12px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  flex: 1 1 auto;
+  min-height: 0;
+  font-size: 12px;
+  scrollbar-gutter: stable;
+}
+.ont-pop-foot {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 12px 10px;
+  border-top: 1px solid #1f262e;
+  background: #0b0e11;
+  color: #8b98a5;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.ont-pop-foot-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+}
+.ont-pop-foot-actions:empty { display: none; }
+.ont-pop-foot-actions .ont-btn { flex: 0 0 auto; }
+.ont-pop-foot-note { color: #9ba3ad; font-size: 12px; line-height: 1.55; }
+.ont-act-break {
+  flex: 0 0 100%;
+  width: 100%;
+  height: 0;
+  margin: 0;
+}
+.ont-sec { margin-top: 10px; }
+.ont-sec-title {
+  color: #d7dbe0;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.4;
+  margin-bottom: 6px;
+}
+.ont-kv {
+  display: grid;
+  grid-template-columns: 68px minmax(0, 1fr);
+  gap: 5px 8px;
+  align-items: start;
+  line-height: 1.6;
+}
+.ont-k { color: #9ba3ad; font-size: 11px; }
+.ont-v { color: #e5e7eb; font-size: 12px; line-height: 1.6; word-break: break-all; }
+.ont-src {
+  color: #8b98a5;
+  font-size: 10.5px;
+  margin-left: 6px;
+  padding-left: 6px;
+  border-left: 1px solid #2a3440;
+}
+.ont-evidence {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 4px 8px;
+  margin-top: 6px;
+  color: #8b98a5;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.ont-evidence-src {
+  flex: 0 0 auto;
+  max-width: 100%;
+  padding: 0 7px;
+  height: 18px;
+  line-height: 16px;
+  border: 1px solid #2a3440;
+  border-radius: 999px;
+  background: #12161b;
+  color: #9ba3ad;
+  font-size: 10.5px;
+  white-space: nowrap;
+}
+.ont-evidence-text {
+  flex: 1 1 240px;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+.ont-v-copy {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ont-v-copy .ont-vtext {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.ont-copy {
+  flex: 0 0 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  padding: 0;
+  border: 1px solid #2a3440;
+  border-radius: 5px;
+  background: #12161b;
+  color: #9ba3ad;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+/* 全局 button 规则把高度锁在 32px，这里用更高优先级压回 20×20 */
+.ont-popover .ont-copy {
+  height: 20px !important;
+  min-height: 20px !important;
+  max-height: 20px !important;
+  line-height: 18px !important;
+}
+.ont-copy:hover { border-color: #22c55e; color: #22c55e; }
+.ont-copy:focus { outline: none; }
+.ont-copy:focus-visible { outline: 2px solid #60a5fa; outline-offset: 1px; }
+.ont-copy-ico {
+  display: block;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ont-copy-txt {
+  display: none;
+  font-size: 10px;
+  line-height: 1;
+  white-space: nowrap;
+}
+.ont-copy.copied {
+  flex: 0 0 auto;
+  width: auto;
+  min-width: 20px;
+  padding: 0 6px;
+  border-color: rgba(34, 197, 94, .55);
+  background: rgba(34, 197, 94, .12);
+  color: #22c55e;
+}
+.ont-copy.copied .ont-copy-ico { display: none; }
+.ont-copy.copied .ont-copy-txt { display: inline; }
+.ont-finding {
+  display: flex;
+  gap: 6px;
+  padding: 6px 0;
+  border-top: 1px dashed #1f262e;
+}
+.ont-finding:first-child { border-top: none; }
+.ont-sev {
+  flex: 0 0 auto;
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 999px;
+  border: 1px solid #2a3440;
+  color: #9ba3ad;
+  height: 19px;
+  line-height: 16px;
+}
+.ont-sev.high { color: #ef4444; border-color: rgba(239, 68, 68, .5); background: rgba(239, 68, 68, .08); }
+.ont-sev.medium { color: #d4a72c; border-color: rgba(212, 167, 44, .5); background: rgba(212, 167, 44, .08); }
+.ont-sev.low, .ont-sev.info { color: #9ba3ad; border-color: #2a3440; background: transparent; }
+.ont-sev.unknown { color: #9ba3ad; }
+.ont-finding-text { min-width: 0; }
+.ont-finding-title { font-size: 12px; color: #e5e7eb; line-height: 1.5; }
+.ont-finding-ev { font-size: 12px; color: #8b98a5; margin-top: 2px; line-height: 1.5; }
+.ont-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin-top: 10px;
+}
+.ont-btn {
+  background: #12161b;
+  border: 1px solid #2a3440;
+  color: #9ba3ad;
+  border-radius: 6px;
+  height: 32px;
+  padding: 0 12px;
+  font-size: 12px;
+  line-height: 30px;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+.ont-btn:hover { border-color: #22c55e; color: #fff; }
+.ont-btn.primary { color: #22c55e; border-color: rgba(34, 197, 94, .55); background: rgba(34, 197, 94, .08); }
+.ont-btn.danger { color: #ef4444; border-color: rgba(239, 68, 68, .45); }
+.ont-note { color: #8b98a5; font-size: 12px; line-height: 1.6; }
+.ont-err { color: #ef4444; font-size: 12px; line-height: 1.6; }
+.ont-loading { color: #9ba3ad; font-size: 12px; padding: 12px 0; }
+.ont-manual-form label { display: block; color: #9ba3ad; font-size: 11px; margin: 8px 0 3px; }
+.ont-manual-form input[type=text] {
+  width: 100%;
+  box-sizing: border-box;
+  background: #000;
+  border: 1px solid #2a3440;
+  border-radius: 6px;
+  color: #e5e7eb;
+  font-size: 12px;
+  padding: 5px 7px;
+}
+.ont-manual-form input[type=checkbox] { vertical-align: -2px; }
+.ont-manual-form .ont-check {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  color: #9ba3ad;
+  font-size: 11px;
+  margin-top: 10px;
+  line-height: 1.5;
+}
+.ont-manual-form .ont-err { margin-top: 8px; }
+.ont-wiz-steps { display: flex; gap: 4px; margin-bottom: 8px; flex-wrap: wrap; }
+.ont-wiz-step {
+  font-size: 11px;
+  color: #8b98a5;
+  border: 1px solid #1f262e;
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+.ont-wiz-step.active {
+  color: #22c55e;
+  border-color: rgba(34, 197, 94, .55);
+  background: rgba(34, 197, 94, .08);
+}
+.ont-wiz-check {
+  display: flex;
+  gap: 6px;
+  align-items: flex-start;
+  color: #e5e7eb;
+  font-size: 12px;
+  margin: 5px 0;
+  line-height: 1.5;
+}
+.ont-wiz-check input { accent-color: #22c55e; margin-top: 2px; }
+@media (max-width: 520px) {
+  .ont-popover { width: 92vw !important; max-height: 70vh; }
+  .ont-pop-foot { padding: 8px 10px 10px; }
+  .ont-pop-foot-actions { gap: 6px 4px; }
+  .ont-pop-foot-actions .ont-btn { padding: 0 8px; }
+  .ont-act-break { display: none; }
+}

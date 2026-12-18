@@ -1,0 +1,344 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>下载器 · JMNetDeck</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
+    <link rel="icon" href="/static/tubiao.png">
+    <link rel="stylesheet" href="/static/vendor/fontawesome/css/all.min.css">
+    <link rel="stylesheet" href="/static/css/transfer.css?v=20261022-0214">
+    <link rel="stylesheet" href="/static/css/theme.css?v=20261022-0214">
+    <link rel="stylesheet" href="/static/css/redesign.css?v=20261022-0214">
+    <link rel="stylesheet" href="/static/css/download.css?v=20261022-0214">
+<script>try{if(location.search.indexOf("embed=1")>=0)document.documentElement.classList.add("embed");}catch(e){}</script>
+<style>html.embed .sidebar{display:none!important}html.embed .container{display:block}html.embed .srv-main,html.embed .dl-main,html.embed .px-main{max-width:none;width:100%;padding-left:18px;padding-right:18px}</style>
+    <link rel="stylesheet" href="/static/css/mobile.css?v=20261103-1">
+<style id="jm-mobile-inline">
+/* 手机竖屏适配：让电脑端网页在手机上不用反复放大缩小。 */
+#jmZoomToBottom {
+  display: none !important;
+}
+@media (max-width: 820px) {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+  body {
+    font-size: 15px !important;
+    line-height: 1.5;
+  }
+  .main-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 12px !important;
+  }
+  .jm-home-card:not(.jm-zoomed):not(.cinema-expanded):not(.chat-expanded) {
+    aspect-ratio: auto !important;
+    min-height: 230px !important;
+    max-height: none !important;
+  }
+  .main-grid .jm-home-card:not(.jm-zoomed):not(.cinema-expanded):not(.chat-expanded) *:not(.card-title):not(.card-title *):not(button):not(input):not(select):not(textarea) {
+    font-size: 13px !important;
+    line-height: 1.5 !important;
+  }
+  .main-grid .jm-home-card:not(.jm-zoomed):not(.cinema-expanded):not(.chat-expanded) .card-title,
+  .main-grid .jm-home-card:not(.jm-zoomed):not(.cinema-expanded):not(.chat-expanded) .app-mini-head > span,
+  .main-grid .jm-home-card:not(.jm-zoomed):not(.cinema-expanded):not(.chat-expanded) .mcp-entry-left b {
+    font-size: 18px !important;
+    line-height: 1.25 !important;
+  }
+  .main-grid .jm-home-card:not(.jm-zoomed):not(.cinema-expanded):not(.chat-expanded) .card-title > i,
+  .main-grid .jm-home-card:not(.jm-zoomed):not(.cinema-expanded):not(.chat-expanded) .app-mini-head > i,
+  .main-grid .jm-home-card:not(.jm-zoomed):not(.cinema-expanded):not(.chat-expanded) .mcp-entry-left > i {
+    width: 20px !important;
+    height: 20px !important;
+    font-size: 16px !important;
+  }
+  .card-title {
+    font-size: 18px !important;
+  }
+  .card-body,
+  .diag-mini-row,
+  .diag-mini-row b,
+  .mcp-lines,
+  .log-item,
+  .log-detail,
+  .file-list,
+  .file-list td,
+  .file-list th {
+    font-size: 13px !important;
+  }
+  button {
+    font-size: 14px !important;
+    min-height: 40px;
+  }
+  input:not([type=checkbox]):not([type=radio]), select, textarea {
+    font-size: 16px !important;
+    min-height: 40px;
+  }
+  .card-header {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: inherit;
+  }
+  .jm-zoom-overlay {
+    padding: 0 !important;
+    align-items: stretch !important;
+  }
+  .jm-zoom-panel {
+    width: 100vw !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    border-radius: 0 !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch;
+    padding-top: calc(56px + env(safe-area-inset-top, 0px)) !important;
+    padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px)) !important;
+    box-sizing: border-box;
+  }
+  .jm-zoom-panel > .card {
+    border-radius: 0 !important;
+    min-height: 0 !important;
+  }
+  .jm-zoom-panel .card-header {
+    top: 60px !important;
+    padding-right: 70px !important;
+  }
+  .jm-zoom-panel > .card.jm-zoomed *:not(.card-title):not(.card-title *) {
+    font-size: 14px !important;
+    line-height: 1.55 !important;
+  }
+  #jmZoomOverlay .jm-zoom-panel > .card.jm-zoomed *:not(.card-title):not(.card-title *) {
+    font-size: 14px !important;
+    line-height: 1.55 !important;
+  }
+  .jm-zoom-close {
+    position: fixed !important;
+    top: calc(8px + env(safe-area-inset-top, 0px)) !important;
+    right: 10px !important;
+    left: auto !important;
+    width: 48px !important;
+    height: 48px !important;
+    font-size: 28px !important;
+    line-height: 44px !important;
+    border-radius: 50% !important;
+    z-index: 10050 !important;
+    display: none;
+    box-shadow: 0 4px 16px rgba(0,0,0,.5);
+  }
+  .jm-zoom-overlay.show ~ .jm-zoom-close {
+    display: block !important;
+  }
+  .jm-zoom-back,
+  #jmZoomToBottom {
+    position: fixed !important;
+    z-index: 10050 !important;
+    width: 48px !important;
+    height: 48px !important;
+    border-radius: 50% !important;
+    border: 1px solid rgba(255,255,255,.2) !important;
+    background: rgba(18,22,27,.9) !important;
+    color: #e5e7eb !important;
+    font-size: 22px !important;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 4px 16px rgba(0,0,0,.45);
+  }
+  #jmZoomToBottom {
+    right: 14px !important;
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+  #jmZoomToBottom.show {
+    display: flex !important;
+  }
+  #communitySection.chat-expanded .chat-jump {
+    position: fixed !important;
+    right: 14px !important;
+    bottom: calc(84px + env(safe-area-inset-bottom, 0px)) !important;
+    width: 46px !important;
+    height: 46px !important;
+    z-index: 10040 !important;
+    font-size: 18px !important;
+    box-shadow: 0 4px 16px rgba(0,0,0,.45);
+  }
+  #communitySection.chat-expanded .chat-jump.show {
+    display: flex !important;
+  }
+  #diagResultBar {
+    left: 10px !important;
+    right: 10px !important;
+    bottom: calc(86px + env(safe-area-inset-bottom, 0px)) !important;
+    font-size: 13px !important;
+    padding: 10px 12px !important;
+    flex-wrap: wrap;
+  }
+  #diagResultBarClose {
+    font-size: 26px !important;
+    line-height: 1 !important;
+    padding: 0 8px !important;
+    min-width: 34px;
+    text-align: center;
+  }
+  #diagResultBarGo {
+    white-space: nowrap;
+  }
+  #communitySection.chat-expanded .chat-messages {
+    max-height: calc(100dvh - 250px) !important;
+  }
+}
+
+</style>
+</head>
+<body>
+<div class="container dl-container">
+    <aside class="sidebar">
+        <div class="brand"><img src="/static/tubiao.png" alt="JM" style="height:24px;width:24px;object-fit:contain;border-radius:6px"> JM 工具箱</div>
+        <a class="nav-item" href="/"><i class="fas fa-house"></i> 首页</a>
+        <div class="nav-group">网络</div>
+        <a class="nav-item" href="/#netDiagView"><i class="fas fa-heartbeat"></i> 网络诊断</a>
+        <a class="nav-item" href="/#fileTransferSection"><i class="fas fa-folder-open"></i> 文件传输</a>
+        <a class="nav-item active" href="/apps/download/"><i class="fas fa-download"></i> 下载器</a>
+        <div class="nav-group">媒体与通讯</div>
+        <a class="nav-item" href="/#cinemaSection"><i class="fas fa-film"></i> P2P影院</a>
+        <a class="nav-item" href="/#communitySection"><i class="fas fa-users"></i> 聊天</a>
+        <a class="nav-item" href="/#logSection"><i class="fas fa-history"></i> 操作日志</a>
+    </aside>
+
+    <main class="dl-main">
+        <div class="header">
+            <div>
+                <h1>下载器</h1>
+                <div class="header-sub">多线程分段 · 断点续传 · 队列顺序执行 · <span id="dlVer">v184</span></div>
+            </div>
+            <div style="display:flex;align-items:center;gap:10px">
+                <span class="status-badge" id="dlBadge">连接中</span>
+            </div>
+        </div>
+
+        <div class="dl-stats">
+            <div class="dl-stat"><div class="k">正在下载</div><div class="v" id="stDownloading">0</div></div>
+            <div class="dl-stat"><div class="k">排队</div><div class="v" id="stQueued">0</div></div>
+            <div class="dl-stat"><div class="k">已完成</div><div class="v ok" id="stCompleted">0</div></div>
+            <div class="dl-stat"><div class="k">总速度</div><div class="v" id="stSpeed">0 B/s</div></div>
+        </div>
+
+        <div class="card">
+            <div class="card-title"><i class="fas fa-link"></i> 添加下载</div>
+            <div class="dl-add-grid">
+                <input class="dl-input dl-url" id="dlUrl" placeholder="粘贴 http/https 下载地址" spellcheck="false">
+                <button class="btn-action" id="dlPaste" title="从剪贴板读取地址"><i class="fas fa-paste"></i></button>
+                <input class="dl-input dl-dir" id="dlDir" placeholder="保存目录（绝对路径）" spellcheck="false">
+                <button class="btn-action" id="dlBrowse" title="选择保存目录"><i class="fas fa-folder-tree"></i></button>
+            </div>
+            <div class="dl-add-row">
+                <label>连接数
+                    <select class="dl-input" id="dlConnections">
+                        <option value="1">1</option><option value="2">2</option><option value="3">3</option>
+                        <option value="4" selected>4</option><option value="6">6</option><option value="8">8</option>
+                        <option value="12">12</option><option value="16">16</option>
+                    </select>
+                </label>
+                <label>限速
+                    <input class="dl-input" id="dlLimit" type="number" min="0" max="102400" value="0" style="width:110px"> KB/s
+                </label>
+                <span class="dl-hint">0 表示不限速；队列同一时间只跑一个任务</span>
+                <button class="btn-action primary dl-add-btn" id="dlAdd"><i class="fas fa-plus"></i> 加入队列</button>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-title" style="display:flex;justify-content:space-between;align-items:center">
+                <span><i class="fas fa-list-check"></i> 任务列表</span>
+                <span class="dl-hint" id="dlQueueHint">-</span>
+            </div>
+            <div class="dl-table-wrap">
+                <table class="dl-table">
+                    <thead>
+                    <tr>
+                        <th style="min-width:220px">文件</th>
+                        <th style="width:92px">大小</th>
+                        <th style="min-width:190px">进度</th>
+                        <th style="width:96px">速度</th>
+                        <th style="width:86px">剩余</th>
+                        <th style="width:96px">状态</th>
+                        <th style="width:260px">操作</th>
+                    </tr>
+                    </thead>
+                    <tbody id="dlTasks">
+                    <tr><td colspan="7" class="dl-empty">还没有任务，先把地址填到上面。</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="card" id="dlCfgCard">
+            <div class="card-title"><i class="fas fa-gear"></i> 下载器设置</div>
+            <div class="dl-cfg-grid">
+                <label>默认保存目录
+                    <input class="dl-input" id="cfgDir" spellcheck="false">
+                </label>
+                <label>默认连接数
+                    <select class="dl-input" id="cfgConnections">
+                        <option value="1">1</option><option value="2">2</option><option value="4">4</option>
+                        <option value="6">6</option><option value="8">8</option><option value="12">12</option>
+                        <option value="16">16</option>
+                    </select>
+                </label>
+                <label>默认限速（KB/s）
+                    <input class="dl-input" id="cfgLimit" type="number" min="0" max="102400">
+                </label>
+                <label>超时（秒）
+                    <input class="dl-input" id="cfgTimeout" type="number" min="5" max="120">
+                </label>
+                <label>失败重试次数
+                    <input class="dl-input" id="cfgRetries" type="number" min="0" max="10">
+                </label>
+            </div>
+            <div style="display:flex;align-items:center;gap:10px;margin-top:12px">
+                <button class="btn-action primary" id="cfgSave"><i class="fas fa-floppy-disk"></i> 保存设置</button>
+                <span class="dl-hint">设置只允许在本机修改；局域网用户沿用默认目录。</span>
+            </div>
+        </div>
+    </main>
+</div>
+
+<!-- 目录选择 -->
+<div class="dl-modal" id="dlBrowseModal">
+    <div class="dl-modal-box">
+        <div class="dl-modal-head">
+            <b><i class="fas fa-folder-tree"></i> 选择保存目录</b>
+            <button class="btn-action" id="dlBrowseClose"><i class="fas fa-times"></i></button>
+        </div>
+        <div class="dl-crumb" id="dlBrowsePath">-</div>
+        <div class="dl-browse-list" id="dlBrowseList"></div>
+        <div class="dl-modal-foot">
+            <button class="btn-action" id="dlBrowseUp"><i class="fas fa-arrow-up"></i> 上一级</button>
+            <span style="flex:1"></span>
+            <button class="btn-action" id="dlBrowseCancel">取消</button>
+            <button class="btn-action primary" id="dlBrowseOk">选择这个目录</button>
+        </div>
+    </div>
+</div>
+
+<!-- 密码遮罩：页面本身不带数据，接口由工具箱统一鉴权 -->
+<div class="dl-lock" id="dlLock">
+    <div class="dl-lock-box">
+        <div class="dl-lock-icon"><i class="fas fa-lock"></i></div>
+        <h2>需要密码</h2>
+        <p id="dlLockMsg">这个页面和主工具箱共用同一个会话密码。</p>
+        <input class="dl-input" id="dlLockInput" type="password" placeholder="请输入密码" autocomplete="current-password">
+        <button class="btn-action primary" id="dlLockBtn" style="width:100%;margin-top:10px">验证密码</button>
+        <div class="dl-hint" style="margin-top:10px">密码由房主在本机工具箱首页初始化，验证后本浏览器 7 天内免输。</div>
+    </div>
+</div>
+
+<div class="dl-toast" id="dlToast"></div>
+
+<script src="/static/js/download.js?v=20261022-0214"></script>
+<script src="/static/js/key_active.js?v=20261213-d"></script>
+</body>
+</html>

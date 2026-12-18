@@ -1,0 +1,403 @@
+/* P2P影院专用样式 - 现代蓝黑科技风 */
+
+/* 全屏容器 */
+.cinema-fullscreen {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: linear-gradient(135deg, #0b0e11 0%, #12161b 50%, #1f262e 100%);
+    z-index: 100;
+    overflow-y: auto;
+}
+
+.cinema-header-bar {
+    background: rgba(18,22,27,0.95);
+    backdrop-filter: blur(15px);
+    border-bottom: 1px solid rgba(243,244,246,0.15);
+    padding: 16px 24px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    position: sticky;
+    top: 0;
+    z-index: 10;
+}
+
+.cinema-logo {
+    font-size: 22px;
+    font-weight: 700;
+    background: linear-gradient(90deg, #f3f4f6, #9ba3ad, #f3f4f6);
+    background-size: 200% 100%;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    animation: gradient-shift 3s ease infinite;
+}
+
+.cinema-close-btn {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: #888;
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    cursor: pointer;
+    transition: all 0.3s;
+}
+
+.cinema-close-btn:hover {
+    background: rgba(224,108,108,0.2);
+    border-color: #e06c6c;
+    color: #e06c6c;
+}
+
+/* 大厅区域 */
+.cinema-lobby {
+    padding: 40px 20px;
+    max-width: 1000px;
+    margin: 0 auto;
+}
+
+.lobby-card {
+    background: rgba(18,22,27,0.6);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(243,244,246,0.1);
+    border-radius: 20px;
+    padding: 40px;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+}
+
+.lobby-header {
+    text-align: center;
+    margin-bottom: 40px;
+}
+
+.lobby-header i {
+    font-size: 48px;
+    background: linear-gradient(135deg, #f3f4f6, #9ba3ad);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    margin-bottom: 16px;
+}
+
+.lobby-header h2 {
+    font-size: 28px;
+    color: #fff;
+    margin-bottom: 8px;
+}
+
+.lobby-header p {
+    color: #888;
+    font-size: 14px;
+}
+
+/* 创建房间区域 */
+.create-room-section {
+    background: rgba(0, 0, 0, 0.3);
+    border: 1px solid rgba(243,244,246,0.1);
+    border-radius: 16px;
+    padding: 20px;
+    margin-bottom: 30px;
+    display: flex;
+    gap: 12px;
+}
+
+.room-input {
+    flex: 1;
+    background: rgba(18,22,27,0.8);
+    border: 2px solid rgba(243,244,246,0.2);
+    border-radius: 12px;
+    padding: 16px 20px;
+    color: #fff;
+    font-size: 16px;
+    transition: all 0.3s;
+}
+
+.room-input:focus {
+    outline: none;
+    border-color: #f3f4f6;
+    box-shadow: 0 0 20px rgba(243,244,246,0.2);
+}
+
+.room-input::placeholder {
+    color: #555;
+}
+
+.create-room-btn {
+    background: linear-gradient(135deg, #f3f4f6, #9ba3ad);
+    border: none;
+    border-radius: 12px;
+    padding: 16px 32px;
+    color: #fff;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.3s;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.create-room-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 30px rgba(243,244,246,0.3);
+}
+
+/* 房间列表区域 */
+.rooms-section {
+    background: rgba(0, 0, 0, 0.2);
+    border: 1px solid rgba(255, 255, 255, 0.05);
+    border-radius: 16px;
+    padding: 20px;
+}
+
+.rooms-title {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 16px;
+    padding-bottom: 12px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    color: #888;
+    font-size: 14px;
+}
+
+.rooms-title span {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.refresh-btn {
+    background: transparent;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: #888;
+    padding: 8px 12px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: all 0.3s;
+}
+
+.refresh-btn:hover {
+    border-color: #f3f4f6;
+    color: #f3f4f6;
+}
+
+.rooms-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+    gap: 16px;
+}
+
+.rooms-empty {
+    text-align: center;
+    padding: 40px 20px;
+    color: #555;
+    font-size: 14px;
+    grid-column: 1 / -1;
+}
+
+/* 房间卡片 */
+.room-card {
+    background: rgba(18,22,27,0.6);
+    border: 1px solid rgba(243,244,246,0.1);
+    border-radius: 12px;
+    padding: 16px;
+    cursor: pointer;
+    transition: all 0.3s;
+}
+
+.room-card:hover {
+    border-color: #f3f4f6;
+    transform: translateY(-4px);
+    box-shadow: 0 10px 30px rgba(243,244,246,0.15);
+}
+
+.room-card-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 12px;
+}
+
+.room-name {
+    font-size: 16px;
+    font-weight: 600;
+    color: #fff;
+}
+
+.room-badge {
+    font-size: 10px;
+    padding: 4px 10px;
+    border-radius: 20px;
+    background: linear-gradient(135deg, #f3f4f6, #9ba3ad);
+    color: #fff;
+}
+
+.room-video-name {
+    font-size: 13px;
+    color: #888;
+    margin-bottom: 12px;
+}
+
+.room-stats {
+    display: flex;
+    gap: 16px;
+    font-size: 12px;
+    color: #888;
+}
+
+.room-stats span {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.room-stats i {
+    color: #f3f4f6;
+}
+
+/* 响应式 */
+@media (max-width: 768px) {
+    .cinema-lobby {
+        padding: 20px 15px;
+    }
+    
+    .lobby-card {
+        padding: 24px 20px;
+    }
+    
+    .create-room-section {
+        flex-direction: column;
+    }
+    
+    .create-room-btn {
+        width: 100%;
+        justify-content: center;
+    }
+    
+    .rooms-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* 动画 */
+@keyframes gradient-shift {
+    0%, 100% { background-position: 0% 50%; }
+    50% { background-position: 100% 50%; }
+}
+
+/* 文件浏览器按钮样式 */
+.btn-browse {
+    background: transparent;
+    border: 1px solid rgba(255,255,255,0.2);
+    color: #fff;
+    padding: 6px 12px;
+    border-radius: 4px;
+    cursor: pointer;
+    transition: all 0.2s;
+}
+.btn-browse:hover {
+    background: rgba(155,163,173,0.2);
+    border-color: #d7dbe0;
+}
+
+#fileListContainer li {
+    padding: 8px;
+    border-bottom: 1px solid rgba(255,255,255,0.05);
+}
+#fileListContainer li:hover {
+    background: rgba(255,255,255,0.05);
+}
+
+/* P2P 影院悬浮窗：和远程服务器类似的大面板 + 背景遮罩 */
+.cinema-backdrop{position:fixed;inset:0;z-index:280;background:rgba(0,0,0,.55);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);animation:cinema-fade .16s ease-out}
+@keyframes cinema-fade{from{opacity:0}to{opacity:1}}
+#cinemaSection.cinema-expanded{inset:4vh 4vw!important;width:auto!important;height:auto!important;padding:0!important;display:block!important;background:rgba(11,14,17,.95)!important;border:1px solid rgba(243,244,246,.16)!important;border-radius:18px!important;box-shadow:0 24px 70px rgba(0,0,0,.55)!important;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);overflow:hidden!important;animation:cinema-panel-in .2s ease-out}
+#cinemaSection.cinema-expanded .cinema-fullscreen{position:absolute;inset:0;background:transparent;border-radius:inherit}
+#cinemaSection.cinema-expanded .cinema-header-bar{background:rgba(18,22,27,.82);border-bottom:1px solid rgba(243,244,246,.12);border-radius:18px 18px 0 0}
+@keyframes cinema-panel-in{from{opacity:0;transform:translateY(8px) scale(.995)}to{opacity:1;transform:none}}
+@media (max-width:700px){#cinemaSection.cinema-expanded{inset:0!important;border-radius:0!important;border:0!important}#cinemaSection.cinema-expanded .cinema-header-bar{border-radius:0}}
+
+/* ===== 访客开播申请与审批 ===== */
+.cinema-notice {
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-wrap: wrap;
+    background: rgba(167, 139, 250, .10);
+    border: 1px solid rgba(167, 139, 250, .32);
+    color: #d7dbe0;
+    border-radius: 12px;
+    padding: 12px 16px;
+    margin-bottom: 22px;
+    font-size: 13px;
+    line-height: 1.6;
+}
+.cinema-notice > span { flex: 1 1 220px; min-width: 0; word-break: break-word; }
+.cinema-request-cancel {
+    background: transparent;
+    border: 1px solid rgba(243,244,246,.25);
+    color: #d7dbe0;
+    border-radius: 8px;
+    padding: 6px 14px;
+    font-size: 12px;
+    cursor: pointer;
+}
+.cinema-request-cancel:hover { border-color: #e06c6c; color: #e06c6c; }
+.cinema-approval {
+    background: rgba(18,22,27,.55);
+    border: 1px solid rgba(243,244,246,.12);
+    border-radius: 14px;
+    padding: 16px;
+    margin-bottom: 24px;
+}
+.cinema-approval-title {
+    color: #d7dbe0;
+    font-size: 14px;
+    font-weight: 600;
+    margin-bottom: 10px;
+}
+.cinema-approval-empty {
+    color: #888;
+    font-size: 12px;
+    padding: 4px 0;
+}
+.cinema-approval-item {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    background: rgba(0,0,0,.28);
+    margin-top: 8px;
+}
+.cinema-approval-info { min-width: 0; flex: 1; }
+.cinema-approval-room {
+    color: #f3f4f6;
+    font-size: 14px;
+    font-weight: 600;
+    word-break: break-all;
+}
+.cinema-approval-meta { color: #888; font-size: 11px; margin-top: 2px; word-break: break-all; }
+.cinema-approval-actions { display: flex; gap: 8px; flex-shrink: 0; }
+.cinema-approve-btn, .cinema-reject-btn {
+    border: none;
+    border-radius: 8px;
+    padding: 7px 16px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+}
+.cinema-approve-btn { background: linear-gradient(135deg, #6ee7b7, #34d399); color: #06281d; }
+.cinema-reject-btn { background: rgba(224,108,108,.16); border: 1px solid rgba(224,108,108,.4); color: #f2a3a3; }
+.cinema-approve-btn:disabled, .cinema-reject-btn:disabled { opacity: .55; cursor: default; }
+.cinema-room-row:hover { background: #1a2028 !important; }
+@media (max-width: 768px) {
+    .cinema-approval-item { flex-direction: column; align-items: stretch; }
+    .cinema-approval-actions { justify-content: flex-end; }
+    .cinema-approve-btn, .cinema-reject-btn { padding: 9px 18px; }
+}

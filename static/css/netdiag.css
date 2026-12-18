@@ -1,0 +1,597 @@
+﻿/* 缃戠粶璇婃柇鐣岄潰CSS */
+
+#netDiagView {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background: #0b0e11;
+    color: #fff;
+    min-height: 100vh;
+    padding: 20px;
+}
+
+/* 銆怗emini鏆楅粦婊氬姩鏉￠噸濉戙€戞秷鐏埡鐪肩殑鐧借壊婊氬姩鏉?*/
+#netDiagView ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+#netDiagView ::-webkit-scrollbar-track {
+    background: #0b0e11;
+    border-radius: 3px;
+}
+#netDiagView ::-webkit-scrollbar-thumb {
+    background: #333;
+    border-radius: 3px;
+    border: 1px solid #222;
+}
+#netDiagView ::-webkit-scrollbar-thumb:hover {
+    background: #9ba3ad;
+}
+#netDiagView ::-webkit-scrollbar-corner {
+    background: #0b0e11;
+}
+
+#netDiagView * { margin: 0; padding: 0; box-sizing: border-box; }
+
+/* v32: .card 样式显式在 #netDiagView 中定义，绕过 * 选择器的 padding 清零 */
+#netDiagView .card { background: #12161b; border: 1px solid #1f262e; border-radius: 12px; padding: 16px; margin-bottom: 12px; }
+#netDiagView .card-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+#netDiagView .card-title { font-size: 15px; font-weight: 600; color: #f3f4f6; display: flex; align-items: center; gap: 8px; }
+#netDiagView .card-body { }
+
+#netDiagView .header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 30px;
+    padding-bottom: 20px;
+    border-bottom: 1px solid #222;
+}
+
+#netDiagView .header h1 {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 24px;
+}
+
+#netDiagView .header h1 i {
+    background: linear-gradient(135deg,#f3f4f6,#9ba3ad);
+    padding: 10px;
+    border-radius: 8px;
+}
+
+#netDiagView .back-btn {
+    background: #333;
+    color: #888;
+    padding: 10px 20px;
+    border: 1px solid #444;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 14px;
+}
+
+#netDiagView .back-btn:hover { background: #444; color: #fff; }
+
+#netDiagView .control-panel {
+    background: #12161b;
+    padding: 20px;
+    border-radius: 12px;
+    margin-bottom: 20px;
+    border: 1px solid #333;
+}
+
+#netDiagView .control-row {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 15px;
+}
+
+#netDiagView .control-row:last-child { margin-bottom: 0; }
+
+#netDiagView .btn {
+    padding: 12px 20px;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    font-size: 14px;
+    transition: all 0.2s;
+}
+
+#netDiagView .btn-primary {
+    background: linear-gradient(135deg,#f3f4f6,#9ba3ad);
+    color: #fff;
+    font-weight: bold;
+}
+
+#netDiagView .btn-secondary { background: #333; color: #888; border: 1px solid #444; }
+#netDiagView .btn-danger { background: #e06c6c; color: #fff; }
+#netDiagView .btn:hover { transform: translateY(-2px); }
+#netDiagView .btn-secondary:hover { background: #444; color: #fff; }
+
+#netDiagView .progress-section {
+    background: #12161b;
+    padding: 20px;
+    border-radius: 12px;
+    margin-bottom: 20px;
+    border: 1px solid #333;
+}
+
+#netDiagView .progress-header {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 10px;
+    color: #888;
+    font-size: 13px;
+}
+
+#netDiagView .progress-bar-container {
+    position: relative;
+    height: 12px;
+    background: #222;
+    border-radius: 6px;
+    overflow: hidden;
+}
+
+#netDiagView .progress-bar-fill {
+    position: absolute;
+    top: 0;
+    left: 0;
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg,#f3f4f6,#9ba3ad,#f3f4f6);
+    border-radius: 6px;
+    transition: width 0.3s ease;
+}
+
+#netDiagView .progress-bar-glow {
+    position: absolute;
+    top: 0;
+    left: 0;
+    height: 100%;
+    width: 100%;
+    background: linear-gradient(90deg,transparent,rgba(155,163,173,0.6),transparent);
+    animation: glow 1.5s infinite;
+}
+
+@keyframes glow {
+    0% { opacity: 0.3; transform: translateX(-100%); }
+    50% { opacity: 1; }
+    100% { opacity: 0.3; transform: translateX(100%); }
+}
+
+#netDiagView .progress-log {
+    margin-top: 15px;
+    color: #888;
+    font-size: 12px;
+    line-height: 1.8;
+    max-height: 100px;
+    overflow-y: auto;
+}
+
+#netDiagView .tests-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 15px;
+    margin-bottom: 0;
+}
+
+#netDiagView /* v34: 主卡片内test-card融入背景，不产生套娃视觉 */
+#netDiagView .card .card-body > .tests-grid .test-card,
+#netDiagView .tests-grid .test-card {
+    background: transparent;
+    border: 1px solid #1e1e2a;
+    border-left: 2px solid #f3f4f6;
+    padding: 12px;
+    border-radius: 6px;
+    transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
+    position: relative;
+    width: 100%;
+    min-height: 100px;
+}
+}
+
+#netDiagView .test-card.running { border-color: #f3f4f6; }
+#netDiagView .test-card.success { border-color: #22c55e; }
+#netDiagView .test-card.warning { border-color: #f3f4f6; }
+#netDiagView .test-card.error { border-color: #e06c6c; }
+
+#netDiagView .test-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 10px;
+}
+
+#netDiagView .test-name {
+    color: #fff;
+    font-weight: bold;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+#netDiagView .test-status { font-size: 18px; }
+
+/* 銆怗emini浜ら€氱伅鐘舵€佹満銆戠墿鐞嗛鑹茶瑷€ */
+.status-badge {
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-family: monospace;
+    font-weight: bold;
+    text-transform: uppercase;
+    display: inline-block;
+}
+
+.state-ready { background: #333; color: #aaa; }
+.state-scanning { background: #f3f4f6; color: #fff; box-shadow: 0 0 10px #f3f4f6; animation: pulse 1s infinite; }
+.state-ok { background: #22c55e; color: #fff; }
+.state-warning { background: #d4a72c; color: #000; }
+.state-error { background: #e06c6c; color: #fff; }
+
+/* 銆怗emini杈规鏉冮噸閿佹銆戜娇鐢ㄦ洿鍏蜂綋鐨勭粍鍚堥€夋嫨鍣?*/
+#testsGrid .test-card.border-ok {
+    border: 1px solid #22c55e !important;
+    box-shadow: 0 0 10px rgba(34,197,94,0.2) !important;
+}
+
+#testsGrid .test-card.border-warning {
+    border: 1px solid #d4a72c !important;
+    box-shadow: 0 0 8px rgba(212,167,44,0.15) !important;
+}
+
+#testsGrid .test-card.border-error {
+    border: 1px solid #e06c6c !important;
+    box-shadow: 0 0 10px rgba(224,108,108,0.25) !important;
+}
+
+@keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.7; }
+}
+
+@keyframes blinkAlert {
+    0%, 100% { color: #e06c6c; text-shadow: 0 0 6px rgba(224,108,108,0.8); }
+    50% { color: #ffffff; text-shadow: 0 0 12px rgba(224,108,108,1); }
+}
+
+.blink-alert {
+    display: inline-block;
+    cursor: pointer;
+    font-size: 11px;
+    font-weight: bold;
+    animation: blinkAlert 0.8s infinite;
+    margin-left: 4px;
+    user-select: none;
+}
+
+.fault-bubble {
+    position: absolute;
+    z-index: 10001;
+    background: #1f262e;
+    border: 1px solid #e06c6c;
+    border-radius: 8px;
+    padding: 12px;
+    max-width: 320px;
+    box-shadow: 0 4px 24px rgba(0,0,0,0.5);
+    font-size: 12px;
+    line-height: 1.6;
+    color: #ddd;
+}
+.fault-bubble .fault-header { color: #e06c6c; font-weight: bold; margin-bottom: 6px; }
+.fault-bubble .fault-body { color: #ccc; font-size: 11px; }
+.fault-bubble .fault-close { position: absolute; top: 6px; right: 10px; color: #888; cursor: pointer; font-size: 16px; }
+
+#netDiagView .test-result {
+    color: #888;
+    font-size: 13px;
+    margin-bottom: 8px;
+}
+
+#netDiagView .test-detail {
+    color: #888;
+    font-size: 11px;
+    line-height: 1.5;
+}
+
+#netDiagView .test-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+}
+
+#netDiagView .test-actions .btn { padding: 8px 12px; font-size: 12px; }
+
+#netDiagView .continuous-panel {
+    background: #12161b;
+    padding: 20px;
+    border-radius: 12px;
+    margin-bottom: 20px;
+    border: 1px solid #333;
+}
+
+#netDiagView .continuous-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 15px;
+}
+
+#netDiagView .continuous-title {
+    color: #fff;
+    font-size: 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+#netDiagView .continuous-controls {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+}
+
+#netDiagView .interval-input {
+    background: #0b0e11;
+    border: 1px solid #444;
+    color: #fff;
+    padding: 8px;
+    border-radius: 4px;
+    width: 80px;
+    font-size: 13px;
+}
+
+#netDiagView .continuous-stats {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 10px;
+}
+
+#netDiagView .stat-item {
+    background: #0b0e11;
+    padding: 12px;
+    border-radius: 6px;
+    text-align: center;
+}
+
+#netDiagView .stat-label {
+    color: #888;
+    font-size: 12px;
+    margin-bottom: 5px;
+}
+
+#netDiagView .stat-value {
+    color: #fff;
+    font-size: 18px;
+    font-weight: bold;
+}
+
+#netDiagView .stat-value.success { color: #22c55e; }
+#netDiagView .stat-value.error { color: #e06c6c; }
+
+#netDiagView .history-panel {
+    background: #12161b;
+    padding: 20px;
+    border-radius: 12px;
+    border: 1px solid #333;
+}
+
+#netDiagView .history-title {
+    color: #fff;
+    font-size: 16px;
+    margin-bottom: 15px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+#netDiagView .history-list {
+    max-height: 200px;
+    overflow-y: auto;
+}
+
+#netDiagView .history-item {
+    display: flex;
+    justify-content: space-between;
+    padding: 8px 0;
+    border-bottom: 1px solid #222;
+    font-size: 13px;
+}
+
+#netDiagView .history-time {
+    color: #888;
+}
+
+#netDiagView .history-result {
+    color: #fff;
+}
+
+#netDiagView .history-result.ok { color: #22c55e; }
+#netDiagView .history-result.warning { color: #f3f4f6; }
+#netDiagView .history-result.error { color: #e06c6c; }
+
+#netDiagView .test-card {
+    position: relative;
+    overflow: visible;
+    min-height: 140px;
+    padding-bottom: 6px;  /* 銆愮墿鐞嗕慨姝ｃ€戜负婵€鍏夎繘搴︽潯棰勭暀绌洪棿 */
+    border-radius: 6px;
+}
+
+/* 銆怗emini绾㈣壊璀︽垝妯″紡銆慹rror鐘舵€佹椂鏁翠釜鍗＄墖浜孩 */
+#netDiagView .test-card.danger-mode {
+    border: 1px solid #e06c6c !important;
+    box-shadow: 0 0 15px rgba(224,108,108,0.3) !important;
+    background: rgba(224,108,108,0.5) !important;
+}
+
+/* 銆怗emini鐗╃悊绾ф縺鍏夊簳鏉°€戦鍏堝崰浣?*/
+#netDiagView .laser-track {
+    position: absolute;
+    bottom: -3px;  /* 銆愮墿鐞嗕慨姝ｃ€戣创鍦ㄥ崱鐗囧簳杈瑰渚э紝涓嶇┛妯?*/
+    left: 0;
+    width: 100%;
+    height: 3px;
+    background: #12161b;
+    border-radius: 0 0 6px 6px;  /* 銆愮墿鐞嗕慨姝ｃ€戝渾瑙掕创鍚堝崱鐗?*/
+    z-index: 1;
+}
+
+/* 銆怗emini鐗╃悊绾ф縺鍏夊姩鎬佹潯銆慍SS鍙橀噺椹卞姩transition锛孏PU纭欢鍔犻€?*/
+#netDiagView .laser-bar {
+    position: absolute;
+    bottom: -3px;
+    left: 0;
+    height: 3px;
+    width: 0%;
+    background: linear-gradient(90deg,#f3f4f6,#f3f4f6);
+    border-radius: 0 0 6px 6px;
+    z-index: 10;
+    /* 銆愮墿鐞嗛缃€戦粯璁ゆ棤鍔ㄧ敾 */
+    transition: width 0s linear;
+    --est-time: 3s;  /* CSS鍙橀噺锛氶浼版椂闂?*/
+}
+
+/* 銆怗emini杩愯鎬併€慍SS鍙橀噺椹卞姩鍖€閫熸粦琛?*/
+#netDiagView .laser-bar.running {
+    background: linear-gradient(90deg,#f3f4f6,#f3f4f6);
+    /* 銆愮墿鐞嗗叧閿€戜娇鐢–SS鍙橀噺鎺у埗transition鏃堕暱 */
+    transition: width var(--est-time) linear;
+}
+
+/* 銆怗emini閲忓瓙璺宠穬銆戝畬鎴愮灛闂存媺婊?*/
+#netDiagView .laser-bar.complete {
+    background: linear-gradient(90deg,#22c55e,#22c55e);
+    transition: width 0.2s ease-out;
+}
+
+#netDiagView .laser-bar.error {
+    background: linear-gradient(90deg,#e06c6c,#d4a72c);
+    transition: width 0.2s ease-out;
+}
+
+/* 銆怗emini婵€鍏夊ご閮℅low銆憆unning鏃跺彂鍏?*/
+#netDiagView .laser-bar.running::after {
+    content: '';
+    position: absolute;
+    right: 0;
+    top: -2px;
+    width: 12px;
+    height: 7px;
+    background: radial-gradient(ellipse at center,#fff 0%,#f3f4f6 50%,transparent 100%);
+    border-radius: 50%;
+    box-shadow: 0 0 8px #f3f4f6,0 0 16px #f3f4f6;
+}
+
+/* 銆怗emini鍘熺悊鐗╃悊鏄惧奖銆慍SS绫婚┍鍔紝鎷掔粷鍐呰仈鏍峰紡 */
+#netDiagView .test-principle {
+    color: #888;
+    font-size: 11px;
+    margin: 6px 0;
+    padding: 6px 8px;
+    background: rgba(26,26,34,0.5);
+    border-radius: 4px;
+    border-left: 2px solid #9ba3ad;
+    line-height: 1.5;
+    transition: color 0.3s,border-left-color 0.3s,text-shadow 0.3s;
+}
+
+#netDiagView .test-principle.running {
+    color: #aaa;
+    border-left-color: #f3f4f6;
+}
+
+#netDiagView .test-principle.complete {
+    color: #d4a72c;
+    border-left-color: #d4a72c;
+    text-shadow: 0 0 5px rgba(212,167,44,0.3);
+}
+
+/* 銆怗emini瀹＄編鍑嗗垯銆戠瓑瀹藉瓧浣撳己鍒惰鐩?*/
+#netDiagView .test-estimated,
+#netDiagView .test-result,
+#netDiagView .test-detail,
+#netDiagView .test-principle,
+#netDiagView .stats-value,
+#netDiagView .history-time,
+#netDiagView .geek-content pre,
+#netDiagView .test-status {
+    font-family: 'Consolas','Courier New',monospace;
+}
+
+/* 鍙充笂瑙掗浼版椂闂存爣璁?*/
+#netDiagView .test-estimated {
+    position: absolute;
+    top: 8px;
+    right: 10px;
+    color: #f3f4f6;
+    font-size: 11px;
+}
+
+/* 銆怗emini鐗╃悊甯冨眬銆戝崱鐗囨í鍚戝钩閾猴紝瓒呭嚭鎹㈣ */
+#testsGrid {
+    display: grid !important;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)) !important;
+    grid-auto-flow: dense !important;
+    grid-auto-rows: min-content !important;
+    gap: 20px !important;
+    align-items: start !important;
+    width: 100%;
+}
+
+/* Grid鍗＄墖锛氳嚜鍔ㄩ€傞厤瀹藉害 */
+#testsGrid .test-card {
+    position: relative !important;
+    min-width: 0 !important;
+}
+
+/* 銆怗emini鍔ㄦ€佽啫鑳€銆戝彧鏈夋湁鏁版嵁鏃舵墠鐗╃悊闇稿崰鏁磋 */
+#testsGrid .test-card.is-expanded {
+    grid-column: 1 / -1 !important;
+    width: 100% !important;
+    min-height: 250px;
+}
+
+/* 銆愮┖闂存姌鍙犮€戦粯璁ら殣钘忚缁嗗唴瀹癸紝鍙湁is-expanded鏃舵墠鏄剧ず */
+#testsGrid .test-card .radar-expanded-content {
+    display: none !important;
+}
+#testsGrid .test-card.is-expanded .radar-expanded-content {
+    display: block !important;
+}
+
+
+
+/* V62 blink-row: 未命名新设备行呼吸闪烁 */
+@keyframes blink-row {
+    0%, 100% { background: rgba(34,197,94,0.05); }
+    50% { background: rgba(34,197,94,0.3); }
+}
+.l2-row.is-new { background: rgba(34,197,94,0.15); }
+
+/* V65d blink-offline: 离线设备红色呼吸闪烁 */
+@keyframes blink-offline {
+    0%, 100% { background: rgba(224,108,108,0.1); }
+    50% { background: rgba(224,108,108,0.4); }
+}
+.l2-row.l2-offline { background: rgba(224,108,108,0.2); }
+
+
+/* V73 proxy-switch: 网络开关防误触按钮三态 */
+.proxy-btn {
+    min-width: 56px;
+    padding: 5px 12px;
+    border-radius: 4px;
+    border: 1px solid #333;
+    background: #12161b;
+    color: #888;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all 0.15s;
+    user-select: none;
+}
+.proxy-btn:hover { border-color: #888; color: #ccc; }
+.proxy-btn.active-on { border-color: #22c55e; color: #22c55e; background: rgba(34,197,94,0.12); font-weight: bold; }
+.proxy-btn.active-off { border-color: #e06c6c; color: #e06c6c; background: rgba(224,108,108,0.1); }
+.proxy-btn.cancel { border-color: #e06c6c; color: #e06c6c; background: rgba(224,108,108,0.1); }
+.proxy-btn.confirm { border-color: #22c55e; color: #22c55e; background: rgba(34,197,94,0.15); font-weight: bold; }

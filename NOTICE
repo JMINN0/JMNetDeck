@@ -1,0 +1,128 @@
+JM NetDeck —— 第三方组件与许可证
+================================================================================
+更新时间：2026-12-02
+
+本程序分发时包含下列第三方组件。各组件的版权归其各自作者所有，
+按各自的许可证使用。这里只列关键项和合规要点，完整清单见打包内的
+site-packages 目录下每个包的 LICENSE / METADATA。
+
+--------------------------------------------------------------------------------
+一、必须注意：FFmpeg 是 GPLv3
+--------------------------------------------------------------------------------
+
+组件：FFmpeg 4.2.2（Windows 64 位静态构建）
+文件：python/Lib/site-packages/imageio_ffmpeg/binaries/ffmpeg-win64-v4.2.2.exe
+大小：61.7 MB
+来源：https://github.com/imageio/imageio-ffmpeg（其网盘镜像）
+许可证：GPL v3（编译时启用了 --enable-gpl --enable-version3）
+
+实测该二进制的编译参数包含：
+    --enable-gpl --enable-version3 --enable-libx264 --enable-libx265 ...
+
+这意味着：
+
+1. 分发这个 exe 就是分发 GPL 程序，必须同时提供对应的完整源码，
+   或者提供一份有效期不少于三年的书面承诺，说明可以从哪里取得源码。
+
+2. 本项目的 AGPL-3.0 与 GPL-3.0 是兼容的（两者都是 copyleft，
+   AGPL 第 13 条在 GPL 基础上加了网络服务条款），所以
+   「整个程序按 AGPL 发布 + FFmpeg 按 GPL 发布」这个组合是合规的。
+
+3. FFmpeg 源码获取地址（对应 4.2.2 这个版本）：
+   https://ffmpeg.org/releases/ffmpeg-4.2.2.tar.xz
+   构建脚本和补丁：https://github.com/imageio/imageio-ffmpeg
+
+4. 如果不想承担 GPL 义务，可选做法是：
+   * 不分发 FFmpeg，改成首次使用时由用户自己下载（本项目已支持，
+     见 boot_check.py 的 FFmpeg 修补逻辑，会自动从镜像获取）；
+   * 或者换成 LGPL 构建的 FFmpeg（编译时不加 --enable-gpl）。
+
+【当前状态】发布包里带了 FFmpeg。如果以后改成不带，把这一节删掉，
+并在 README 里说明「首次启动会自动下载」。
+
+--------------------------------------------------------------------------------
+二、PawnIO（温度/功耗读数驱动）
+--------------------------------------------------------------------------------
+
+组件：PawnIO 2.2.0 安装包
+文件：shell/pawnio/PawnIO_setup_2.2.0.exe
+许可证：LGPL（PawnIO 由 namazso 开发）
+来源：https://pawnio.eu/
+签名主体：CN=namazso.eu
+
+本程序不会静默安装它，只在检测到缺少驱动时提示用户，
+由用户确认后调用官方安装包。安装包做了 SHA256 校验和签名主体校验，
+校验不过不会执行。详见 plates/pawnio_setup.py。
+
+内核模块（shell/modules/*.bin）来自 PawnIO 官方模块仓库，
+许可证说明见 shell/modules/README-模块来源与许可.txt 和 COPYING-PawnIO-Modules.txt。
+
+--------------------------------------------------------------------------------
+三、Python 运行时
+--------------------------------------------------------------------------------
+
+组件：CPython 3.12（嵌入式版）
+目录：python/
+许可证：PSF License Agreement
+来源：https://www.python.org/
+
+注意：嵌入式发行版不带完整的 LICENSE 文件。PSF 许可证全文见
+https://docs.python.org/3/license.html
+
+--------------------------------------------------------------------------------
+四、主要 Python 依赖
+--------------------------------------------------------------------------------
+
+包名                    版本        许可证
+----------------------  ----------  ------------------------------------------
+fastapi                 0.103.0     MIT
+uvicorn                 0.23.2      BSD-3-Clause
+starlette               0.27.0      BSD-3-Clause
+pydantic                2.12.5      MIT
+pydantic-core           2.x         MIT
+psutil                  5.9.8       BSD-3-Clause
+pystray                 0.19.5      LGPLv3        ← 弱 copyleft，动态使用时可不传染
+pillow                  10.0.1      HPND（PIL 许可）
+paramiko                5.1.0       LGPL-2.1      ← 同上
+cryptography            50.0.2      Apache-2.0 / BSD-3-Clause
+requests                2.31.0      Apache-2.0
+urllib3                 2.x         MIT
+websockets              11.0.3      BSD-3-Clause
+aiofiles                23.2.1      Apache-2.0
+PyYAML                  6.0.3       MIT
+python-multipart        0.0.6       Apache-2.0
+imageio-ffmpeg          0.4.9       BSD-2-Clause
+numpy                   1.x         BSD-3-Clause
+opencv-python           4.x         Apache-2.0 / MIT
+onnxruntime             1.x         MIT
+pycparser               2.x         BSD-3-Clause
+cffi                    1.x         MIT
+
+LGPL 组件（pystray、paramiko）是以独立 Python 包的形式随程序分发的，
+没有被静态链接进任何闭源产物。按 LGPL 的要求，使用者可以替换这些包
+（直接改 site-packages 里的文件即可），所以不构成传染。
+
+--------------------------------------------------------------------------------
+五、.NET 组件
+--------------------------------------------------------------------------------
+
+组件：Microsoft.Web.WebView2（Core / WinForms / Loader）
+文件：Microsoft.Web.WebView2.Core.dll
+      Microsoft.Web.WebView2.WinForms.dll
+      WebView2Loader.dll
+版本：1.0.4365.0
+许可证：Microsoft 的 WebView2 分发条款（允许随应用分发）
+来源：https://developer.microsoft.com/microsoft-edge/webview2/
+
+组件：.NET Framework 4.8 运行时接口
+说明：外壳 exe 用 net48 目标编译，依赖系统自带的 .NET Framework 4.8。
+      不随本程序分发 .NET 运行时。
+
+--------------------------------------------------------------------------------
+六、其他
+--------------------------------------------------------------------------------
+
+fonts / 图标：tubiao.png、shell/jm.ico 是作者自己做的，随项目按 AGPL 发布。
+
+如果发现这里漏了什么组件，或者某个许可证标注有误，
+请提 issue，会尽快更正。

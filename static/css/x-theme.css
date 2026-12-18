@@ -1,0 +1,217 @@
+/* JM 网络工具箱 · X 风格外观覆盖
+   近黑底、细分隔线、蓝色强调。只改颜色和边界，不改布局与功能。 */
+
+:root {
+    --jm-bg: #000000;
+    --jm-panel: #16181c;
+    --jm-panel-2: #0a0a0a;
+    --jm-border: #2f3336;
+    --jm-border-2: #3f4448;
+    --jm-text: #e7e9ea;
+    --jm-mid: #71767b;
+    --jm-low: #71767b;
+    --jm-accent: #1d9bf0;
+    --jm-accent-2: #1a8cd8;
+    --jm-accent-soft: rgba(29, 155, 240, 0.12);
+    --jm-ok: #00ba7c;
+    --jm-err: #f4212e;
+    --jm-warn: #ffd400;
+    --x-bg: #000000;
+    --x-panel: #16181c;
+    --x-border: #2f3336;
+    --x-text: #e7e9ea;
+    --x-muted: #71767b;
+    --x-blue: #1d9bf0;
+}
+
+html, body {
+    background: var(--x-bg) !important;
+    color: var(--x-text);
+}
+
+body {
+    font-family: "Segoe UI", "Microsoft YaHei UI", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+}
+
+a { color: var(--x-blue); }
+
+/* 主容器 / 侧栏 */
+.container { background: transparent; }
+.sidebar {
+    background: var(--x-bg);
+    border: 1px solid var(--x-border);
+    border-radius: 16px;
+}
+.sidebar .brand { border-bottom: 1px solid var(--x-border); }
+.nav-item {
+    border-radius: 999px;
+    color: var(--x-text);
+}
+.nav-item:hover { background: rgba(231, 233, 234, 0.08); }
+.nav-item.active {
+    background: rgba(29, 155, 240, 0.12);
+    color: var(--x-blue);
+}
+
+/* 卡片：统一近黑面板，去掉大阴影和渐变 */
+.card,
+.srv-card,
+.dl-card,
+.px-card {
+    background: var(--x-panel) !important;
+    border: 1px solid var(--x-border) !important;
+    border-radius: 16px !important;
+    box-shadow: none !important;
+}
+.card-header {
+    border-bottom: 1px solid var(--x-border);
+}
+.card-title { color: var(--x-text); }
+.card-title i { color: var(--x-blue); }
+
+/* 三个并排入口 */
+.three-app-row { gap: 12px; grid-column: 2; margin-top: 16px; }
+@media (max-width: 1200px) {
+    .three-app-row { grid-column: 1; grid-template-columns: 1fr; }
+}
+.three-app-row .card {
+    min-height: 118px;
+    transition: background .15s ease, border-color .15s ease;
+}
+.three-app-row .card:hover {
+    background: #1c1f23 !important;
+    border-color: #3f4448 !important;
+}
+.three-app-row .btn-action {
+    background: var(--x-text) !important;
+    color: #000 !important;
+    border: none !important;
+    border-radius: 999px;
+    font-weight: 700;
+    padding: 6px 14px;
+}
+.three-app-row .btn-action:hover { background: #d7dbde !important; }
+
+/* 普通按钮和输入 */
+.btn-action {
+    border-radius: 999px;
+    border: 1px solid var(--x-border);
+    background: transparent;
+    color: var(--x-text);
+}
+.btn-action:hover {
+    background: rgba(231, 233, 234, 0.08);
+    box-shadow: none;
+}
+input, select, textarea, .srv-input {
+    background: #000 !important;
+    border: 1px solid var(--x-border) !important;
+    border-radius: 10px !important;
+    color: var(--x-text) !important;
+}
+input:focus, select:focus, textarea:focus, .srv-input:focus {
+    border-color: var(--x-blue) !important;
+    box-shadow: 0 0 0 1px rgba(29, 155, 240, 0.35) !important;
+}
+
+/* 悬浮层：黑色半透明 + 细边 */
+.jm-app-overlay {
+    background: rgba(0, 0, 0, 0.66) !important;
+    backdrop-filter: blur(12px) !important;
+    -webkit-backdrop-filter: blur(12px) !important;
+}
+.jm-app-card,
+.jm-app-shell {
+    background: #000 !important;
+    border: 1px solid var(--x-border) !important;
+    border-radius: 16px !important;
+    box-shadow: 0 24px 80px rgba(0, 0, 0, 0.65) !important;
+}
+.jm-app-head {
+    background: #000 !important;
+    border-bottom: 1px solid var(--x-border) !important;
+}
+.jm-app-tabs button {
+    background: transparent !important;
+    border: none !important;
+    border-bottom: 2px solid transparent !important;
+    border-radius: 0 !important;
+    color: var(--x-muted) !important;
+    font-weight: 600;
+    padding: 12px 14px !important;
+}
+.jm-app-tabs button:hover { background: rgba(231, 233, 234, 0.06) !important; }
+.jm-app-tabs button.active {
+    color: var(--x-text) !important;
+    border-bottom-color: var(--x-blue) !important;
+    background: transparent !important;
+}
+.jm-app-close {
+    background: transparent !important;
+    border: 1px solid var(--x-border) !important;
+    color: var(--x-text) !important;
+    border-radius: 999px !important;
+}
+
+/* 服务器页 */
+.srv-header, .srv-top { border-color: var(--x-border); }
+.srv-tabs {
+    border-bottom: 1px solid var(--x-border);
+    gap: 2px;
+    overflow-x: auto;
+}
+.srv-tab {
+    background: transparent !important;
+    border: none !important;
+    border-bottom: 2px solid transparent !important;
+    border-radius: 0 !important;
+    color: var(--x-muted) !important;
+    padding: 10px 12px !important;
+    white-space: nowrap;
+}
+.srv-tab:hover { color: var(--x-text) !important; background: rgba(231, 233, 234, 0.06) !important; }
+.srv-tab.active {
+    color: var(--x-text) !important;
+    border-bottom-color: var(--x-blue) !important;
+    background: transparent !important;
+}
+.srv-page { background: transparent; }
+.srv-btn {
+    border-radius: 999px !important;
+    border: 1px solid var(--x-border) !important;
+    background: transparent !important;
+    color: var(--x-text) !important;
+}
+.srv-btn.primary, .srv-btn.danger {
+    background: var(--x-blue) !important;
+    border-color: var(--x-blue) !important;
+    color: #fff !important;
+}
+.srv-btn.danger { background: var(--jm-err) !important; border-color: var(--jm-err) !important; }
+
+/* 线路池 */
+.px-card { background: var(--x-panel) !important; }
+.px-card.active { border-color: var(--x-blue) !important; }
+.px-badge { background: rgba(29, 155, 240, 0.14); color: var(--x-blue); }
+.px-btn { border-radius: 999px; }
+.px-btn.primary { background: var(--x-blue); border-color: var(--x-blue); color: #fff; }
+
+/* 下载器 */
+.dl-btn, .dl-toolbar button { border-radius: 999px; }
+.dl-btn.primary { background: var(--x-blue) !important; border-color: var(--x-blue) !important; }
+
+/* 诊断区保留原配色，只去掉刺眼的大阴影 */
+.probe-tower, .matrix-card, .diag-card { box-shadow: none; }
+
+/* 细滚动条 */
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-track { background: #000; }
+::-webkit-scrollbar-thumb { background: #2f3336; border-radius: 8px; border: 2px solid #000; }
+
+@media (max-width: 720px) {
+    .container { padding: 12px !important; }
+    .sidebar { border-radius: 12px; }
+    .card { border-radius: 12px !important; }
+    .hero-row { grid-template-columns: 1fr !important; }
+    .header { flex-direction: column; align-items: flex-start; gap: 8px; }
+}

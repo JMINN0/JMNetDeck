@@ -1,0 +1,341 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>AI 的 MCP 接入 · JMNetDeck</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+    <meta http-equiv="Pragma" content="no-cache">
+    <meta http-equiv="Expires" content="0">
+    <script>if (location.search.indexOf("embed=1") >= 0) document.documentElement.className += " mcp-embed";</script>
+    <link rel="icon" href="/static/tubiao.png">
+    <link rel="stylesheet" href="/static/vendor/fontawesome/css/all.min.css">
+    <link rel="stylesheet" href="/static/css/mcp.css?v=20261022-0247">
+    <link rel="stylesheet" href="/static/css/mobile.css?v=20261103-1">
+<style id="jm-mobile-inline">
+/* 手机竖屏适配：让电脑端网页在手机上不用反复放大缩小。 */
+#jmZoomToBottom {
+  display: none !important;
+}
+@media (max-width: 820px) {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
+  }
+  body {
+    font-size: 15px !important;
+    line-height: 1.5;
+  }
+  .main-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 12px !important;
+  }
+  .jm-home-card:not(.jm-zoomed):not(.cinema-expanded):not(.chat-expanded) {
+    aspect-ratio: auto !important;
+    min-height: 230px !important;
+    max-height: none !important;
+  }
+  .main-grid .jm-home-card:not(.jm-zoomed):not(.cinema-expanded):not(.chat-expanded) *:not(.card-title):not(.card-title *):not(button):not(input):not(select):not(textarea) {
+    font-size: 13px !important;
+    line-height: 1.5 !important;
+  }
+  .main-grid .jm-home-card:not(.jm-zoomed):not(.cinema-expanded):not(.chat-expanded) .card-title,
+  .main-grid .jm-home-card:not(.jm-zoomed):not(.cinema-expanded):not(.chat-expanded) .app-mini-head > span,
+  .main-grid .jm-home-card:not(.jm-zoomed):not(.cinema-expanded):not(.chat-expanded) .mcp-entry-left b {
+    font-size: 18px !important;
+    line-height: 1.25 !important;
+  }
+  .main-grid .jm-home-card:not(.jm-zoomed):not(.cinema-expanded):not(.chat-expanded) .card-title > i,
+  .main-grid .jm-home-card:not(.jm-zoomed):not(.cinema-expanded):not(.chat-expanded) .app-mini-head > i,
+  .main-grid .jm-home-card:not(.jm-zoomed):not(.cinema-expanded):not(.chat-expanded) .mcp-entry-left > i {
+    width: 20px !important;
+    height: 20px !important;
+    font-size: 16px !important;
+  }
+  .card-title {
+    font-size: 18px !important;
+  }
+  .card-body,
+  .diag-mini-row,
+  .diag-mini-row b,
+  .mcp-lines,
+  .log-item,
+  .log-detail,
+  .file-list,
+  .file-list td,
+  .file-list th {
+    font-size: 13px !important;
+  }
+  button {
+    font-size: 14px !important;
+    min-height: 40px;
+  }
+  input:not([type=checkbox]):not([type=radio]), select, textarea {
+    font-size: 16px !important;
+    min-height: 40px;
+  }
+  .card-header {
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    background: inherit;
+  }
+  .jm-zoom-overlay {
+    padding: 0 !important;
+    align-items: stretch !important;
+  }
+  .jm-zoom-panel {
+    width: 100vw !important;
+    height: 100dvh !important;
+    max-height: 100dvh !important;
+    border-radius: 0 !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch;
+    padding-top: calc(56px + env(safe-area-inset-top, 0px)) !important;
+    padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px)) !important;
+    box-sizing: border-box;
+  }
+  .jm-zoom-panel > .card {
+    border-radius: 0 !important;
+    min-height: 0 !important;
+  }
+  .jm-zoom-panel .card-header {
+    top: 60px !important;
+    padding-right: 70px !important;
+  }
+  .jm-zoom-panel > .card.jm-zoomed *:not(.card-title):not(.card-title *) {
+    font-size: 14px !important;
+    line-height: 1.55 !important;
+  }
+  #jmZoomOverlay .jm-zoom-panel > .card.jm-zoomed *:not(.card-title):not(.card-title *) {
+    font-size: 14px !important;
+    line-height: 1.55 !important;
+  }
+  .jm-zoom-close {
+    position: fixed !important;
+    top: calc(8px + env(safe-area-inset-top, 0px)) !important;
+    right: 10px !important;
+    left: auto !important;
+    width: 48px !important;
+    height: 48px !important;
+    font-size: 28px !important;
+    line-height: 44px !important;
+    border-radius: 50% !important;
+    z-index: 10050 !important;
+    display: none;
+    box-shadow: 0 4px 16px rgba(0,0,0,.5);
+  }
+  .jm-zoom-overlay.show ~ .jm-zoom-close {
+    display: block !important;
+  }
+  .jm-zoom-back,
+  #jmZoomToBottom {
+    position: fixed !important;
+    z-index: 10050 !important;
+    width: 48px !important;
+    height: 48px !important;
+    border-radius: 50% !important;
+    border: 1px solid rgba(255,255,255,.2) !important;
+    background: rgba(18,22,27,.9) !important;
+    color: #e5e7eb !important;
+    font-size: 22px !important;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 4px 16px rgba(0,0,0,.45);
+  }
+  #jmZoomToBottom {
+    right: 14px !important;
+    bottom: calc(14px + env(safe-area-inset-bottom, 0px)) !important;
+  }
+  #jmZoomToBottom.show {
+    display: flex !important;
+  }
+  #communitySection.chat-expanded .chat-jump {
+    position: fixed !important;
+    right: 14px !important;
+    bottom: calc(84px + env(safe-area-inset-bottom, 0px)) !important;
+    width: 46px !important;
+    height: 46px !important;
+    z-index: 10040 !important;
+    font-size: 18px !important;
+    box-shadow: 0 4px 16px rgba(0,0,0,.45);
+  }
+  #communitySection.chat-expanded .chat-jump.show {
+    display: flex !important;
+  }
+  #diagResultBar {
+    left: 10px !important;
+    right: 10px !important;
+    bottom: calc(86px + env(safe-area-inset-bottom, 0px)) !important;
+    font-size: 13px !important;
+    padding: 10px 12px !important;
+    flex-wrap: wrap;
+  }
+  #diagResultBarClose {
+    font-size: 26px !important;
+    line-height: 1 !important;
+    padding: 0 8px !important;
+    min-width: 34px;
+    text-align: center;
+  }
+  #diagResultBarGo {
+    white-space: nowrap;
+  }
+  #communitySection.chat-expanded .chat-messages {
+    max-height: calc(100dvh - 250px) !important;
+  }
+}
+
+</style>
+</head>
+<body>
+<div class="wrap">
+
+    <div class="gate" id="gate" hidden>
+        <i class="fas fa-lock"></i>
+        <span id="gateText">登录已经过期。回到工具箱首页输一次密码，然后再回来。</span>
+        <a class="btn small" href="/" target="_top">回工具箱</a>
+    </div>
+
+    <header class="top">
+        <a class="back" href="/" target="_top"><i class="fas fa-arrow-left"></i> 返回工具箱</a>
+        <div class="top-right">
+            <span class="ver" id="ver">—</span>
+            <button class="btn small ghost" id="refresh" type="button"><i class="fas fa-rotate"></i> 刷新</button>
+        </div>
+    </header>
+
+    <section class="hero">
+        <h1>AI 的 MCP 接入</h1>
+        <p class="lead">AI 客户端拿着钥匙就能读工具箱的状态，再按钥匙的权限做有限的写操作。页面上的密码管的是人，钥匙管的是 AI，这两套是分开的。</p>
+        <p class="lead" style="margin-top:6px;color:#9ba3ad">聊天卡片里的“AI 互聊”也用这里的钥匙；对端工具箱和唤醒回调在 AI 互聊页里设置。</p>
+
+        <div class="ep">
+            <span class="ep-tag">MCP 端点</span>
+            <code id="endpoint">读取中…</code>
+            <button class="btn small" id="copyEndpoint" type="button"><i class="fas fa-copy"></i> 复制地址</button>
+        </div>
+        <div class="ep-note" id="endpointNote">本机的 AI 客户端用上面这个地址。局域网里的设备用局域网地址，带上钥匙就能接入；管理页面仍然要登录。</div>
+    </section>
+
+    <section class="card">
+        <div class="card-head">
+            <h2>连接提示</h2>
+            <span class="hint">钥匙创建以后，把对应的一段粘进客户端。</span>
+        </div>
+        <div class="tabs" id="cfgTabs">
+            <button class="tab active" type="button" data-tab="claude">Claude Desktop</button>
+            <button class="tab" type="button" data-tab="cursor">Cursor</button>
+            <button class="tab" type="button" data-tab="generic">通用 JSON</button>
+        </div>
+        <pre class="code" id="cfgCode">还没有读到端点地址。</pre>
+        <div class="row">
+            <button class="btn small" id="copyCfg" type="button"><i class="fas fa-copy"></i> 复制配置</button>
+            <span class="hint" id="cfgHint">还没有钥匙，配置里先留的是占位符。</span>
+        </div>
+    </section>
+
+    <section class="card">
+        <div class="card-head">
+            <h2>第一步 创建钥匙</h2>
+            <span class="hint">明文钥匙只在创建成功以后显示这一次，关掉页面就找不回来了。</span>
+        </div>
+        <form class="form" id="createForm" autocomplete="off">
+            <label class="field">
+                <span>AI 软件名称</span>
+                <input id="kName" type="text" maxlength="40" placeholder="例如：OpenClaw / 手机 Operit / Claude Desktop" required>
+            </label>
+            <label class="field">
+                <span>权限</span>
+                <select id="kPerm">
+                    <option value="read">只读：只能读状态</option>
+                    <option value="write">可写：读，加上切线路和重启服务</option>
+                    <option value="full">完全：读、写、启停服务、执行命令</option>
+                </select>
+            </label>
+            <div class="hint" style="color:#f59e0b;margin:-4px 0 6px">
+                远程创建的钥匙是停用状态，需要房主在本机启用。
+            </div>
+            <label class="field">
+                <span>次数上限</span>
+                <input id="kCalls" type="number" min="0" step="1" value="0">
+                <em>0 表示不限</em>
+            </label>
+            <label class="field">
+                <span>时长上限</span>
+                <input id="kMinutes" type="number" min="0" step="1" value="0">
+                <em>分钟，从创建时算起，0 表示不限</em>
+            </label>
+            <div class="field submit">
+                <button class="btn primary" type="submit"><i class="fas fa-key"></i> 创建钥匙</button>
+            </div>
+        </form>
+
+        <div class="newkey" id="newKey" hidden>
+            <div class="newkey-head"><i class="fas fa-circle-check"></i> 钥匙创建成功，下面这一串只显示这一次</div>
+            <div class="secret-row">
+                <code id="newSecret">—</code>
+                <button class="btn small" id="copyNewSecret" type="button"><i class="fas fa-copy"></i> 复制钥匙</button>
+            </div>
+            <div class="hint">丢了就删掉这一把，重新建一把。数据库里只存哈希，谁也还原不出来。</div>
+            <pre class="code" id="newCfg">—</pre>
+            <div class="row">
+                <button class="btn small ghost" id="hideNewKey" type="button">收起</button>
+            </div>
+        </div>
+    </section>
+
+    <section class="card">
+        <div class="card-head">
+            <h2>第二步 管理钥匙</h2>
+            <span class="hint" id="keySummary">—</span>
+            <span class="hint" id="localOnlyHint" style="color:#f59e0b;display:none">钥匙管理、清空日志和上限只能在本机操作。</span>
+            <button class="btn small danger" id="stopAll" type="button"><i class="fas fa-power-off"></i> 全部停用</button>
+        </div>
+        <div class="hint" style="margin:0 0 10px;color:#d4a72c">服务器重启或关闭后，所有 MCP 钥匙会自动删除；重启后需要在本机重新创建。</div>
+        <div class="keys" id="keyList">
+            <div class="empty">读取中…</div>
+        </div>
+    </section>
+
+    <section class="card">
+        <div class="card-head">
+            <h2>运行日志</h2>
+            <span class="hint" id="logSummary">最近 100 条</span>
+            <button class="btn small ghost" id="allLogsBtn" type="button" onclick="try{window.top.location.href='/?log=all';}catch(e){location.href='/?log=all';}"><i class="fas fa-list"></i> 总日志</button>
+            <button class="btn small danger" id="clearLogs" type="button"><i class="fas fa-trash"></i> 清空日志</button>
+        </div>
+        <div class="hint" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 8px">
+            日志上限：
+            只读 <input id="limRead" type="number" min="100" max="100000" style="width:76px">
+            可写 <input id="limWrite" type="number" min="100" max="100000" style="width:76px">
+            完全 <input id="limFull" type="number" min="100" max="100000" style="width:76px">
+            <button class="btn small" id="saveLogLimits" type="button">保存</button>
+            <span style="color:#6f7a85">默认 1000 / 1000 / 5000，仅本机可改</span>
+        </div>
+        <div class="logs" id="logList">
+            <div class="empty">读取中…</div>
+        </div>
+    </section>
+
+    <footer class="foot">
+        <span>数据在 data/mcp.db，每个钥匙的调用单独记一条。停用的钥匙下一次请求就会被拒绝。</span>
+        <span id="footVersion">—</span>
+    </footer>
+</div>
+
+<div class="toast" id="toast"></div>
+<script src="/static/js/mcp.js?v=20261212-log2"></script>
+<script src="/static/js/key_active.js?v=20261213-d"></script>
+<script>
+if (location.search.indexOf("embed=1") >= 0) {
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "Escape" && window.parent && typeof window.parent.jmCloseMcp === "function") {
+      window.parent.jmCloseMcp();
+    }
+  });
+}
+</script>
+</body>
+</html>

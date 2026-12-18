@@ -1,0 +1,511 @@
+/* JM 网络工具箱 · 参考稿设计系统 v1
+   深灰底 + 单一绿色强调 + 左侧导航 + 大标题层级
+   叠加在 transfer.css 之后加载, 只做外壳与组件观感, 不改结构语义 */
+
+:root {
+    --jm-bg: #0b0e11;
+    --jm-panel: #12161b;
+    --jm-panel-2: #0e1216;
+    --jm-border: #1f262e;
+    --jm-border-2: #2a333d;
+    --jm-text: #f3f4f6;
+    --jm-mid: #9ba3ad;
+    --jm-low: #9ba3ad;
+    --jm-accent: #22c55e;
+    --jm-accent-2: #16a34a;
+    --jm-accent-soft: rgba(34,197,94,.12);
+    --jm-ok: #22c55e;
+    --jm-err: #e06c6c;
+    --jm-warn: #d4a72c;
+}
+
+body {
+    background: var(--jm-bg);
+    color: var(--jm-text);
+}
+
+/* ===== 应用外壳: 左侧导航 + 内容区 ===== */
+.container {
+    max-width: none !important;
+    padding: 24px !important;
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+    gap: 24px;
+    align-items: start;
+}
+
+.sidebar {
+    grid-column: 1;
+    /* 跨满内容 4 行, 避免侧栏把第 1 行撑高, 在标题与状态条之间留下大片空白 */
+    grid-row: 1 / span 4;
+    align-self: start;
+    position: sticky;
+    top: 24px;
+    z-index: 40;  /* 【v153】常驻左侧, 滚动时始终可见 */
+    max-height: calc(100vh - 48px);
+    overflow-y: auto;
+    background: var(--jm-panel);
+    border: 1px solid var(--jm-border);
+    border-radius: 16px;
+    padding: 16px 12px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+}
+
+.sidebar .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 10px 18px;
+    font-size: 17px;
+    font-weight: 700;
+    letter-spacing: .3px;
+    color: var(--jm-text);
+}
+
+.sidebar .brand i {
+    color: var(--jm-text);
+    font-size: 18px;
+}
+
+.nav-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    color: var(--jm-mid);
+    font-size: 14px;
+    cursor: pointer;
+    border: 1px solid transparent;
+    user-select: none;
+}
+
+.nav-item i {
+    width: 18px;
+    text-align: center;
+    font-size: 15px;
+    opacity: .9;
+}
+
+.nav-item:hover {
+    background: var(--jm-panel-2);
+    color: var(--jm-text);
+}
+
+.nav-item.active {
+    background: rgba(243, 244, 246, .08);
+    color: var(--jm-text);
+    border-color: var(--jm-border-2);
+}
+
+.side-status {
+    margin-top: auto;
+    padding: 12px 10px 4px;
+    border-top: 1px solid var(--jm-border);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--jm-mid);
+}
+
+.side-status b {
+    color: var(--jm-text);
+    font-weight: 600;
+    float: right;
+    font-family: Consolas, monospace;
+}
+
+/* ===== 头部: 大标题 + 副标题 ===== */
+.header {
+    grid-column: 2;
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    border-bottom: none !important;
+    margin-bottom: 6px !important;
+    padding-bottom: 0 !important;
+}
+
+.header h1 {
+    font-size: 30px !important;
+    font-weight: 700 !important;
+    letter-spacing: .5px;
+    color: var(--jm-text);
+}
+
+.header .header-sub {
+    margin-top: 8px;
+    font-size: 14px;
+    color: var(--jm-mid);
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--jm-border);
+    min-width: 320px;
+}
+
+.status-badge {
+    background: var(--jm-accent-soft) !important;
+    color: var(--jm-accent) !important;
+    border: 1px solid rgba(34, 197, 94, .3);
+    padding: 5px 14px !important;
+    font-weight: 600;
+    white-space: nowrap;
+    flex-shrink: 0;
+    align-self: flex-start;
+}
+
+.status-badge.offline {
+    background: rgba(224,108,108,.12) !important;
+    color: var(--jm-err) !important;
+    border-color: rgba(224,108,108,.3);
+}
+
+/* ===== 主内容网格 ===== */
+.main-grid {
+    grid-column: 2;
+    grid-template-columns: minmax(280px, 1fr) minmax(0, 1.25fr) minmax(0, 1.05fr) !important;
+    gap: 16px !important;
+}
+
+/* ===== 卡片 ===== */
+.card {
+    background: var(--jm-panel) !important;
+    border: 1px solid var(--jm-border) !important;
+    border-radius: 16px !important;
+    padding: 18px !important;
+}
+
+.card-title {
+    font-size: 16px !important;
+    font-weight: 600;
+}
+
+.card-title i {
+    color: var(--jm-mid);
+    opacity: .95;
+    width: 30px;
+    height: 30px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    background: var(--jm-panel-2);
+    border: 1px solid var(--jm-border);
+    border-radius: 9px;
+    font-size: 14px;
+}
+
+/* ===== 按钮 ===== */
+.btn-action {
+    border-color: var(--jm-border-2) !important;
+    color: var(--jm-mid) !important;
+    border-radius: 8px !important;
+    transition: background .15s ease, border-color .15s ease, color .15s ease;
+}
+
+.btn-action:hover {
+    background: var(--jm-panel-2) !important;
+    color: var(--jm-text) !important;
+}
+
+.btn-action.primary {
+    background: linear-gradient(135deg, #f3f4f6, #d7dbe0) !important;
+    border-color: #d7dbe0 !important;
+    color: #0b0e11 !important;
+    font-weight: 600;
+}
+
+.btn-action.primary:hover {
+    background: #e8eaed !important;
+}
+
+/* ===== 输入与代码 ===== */
+input, textarea, select {
+    border-radius: 8px !important;
+}
+
+.ip-item code {
+    background: var(--jm-panel-2) !important;
+    border: 1px solid var(--jm-border);
+    border-radius: 6px;
+}
+
+/* ===== 上传区 ===== */
+.upload-zone {
+    border-color: var(--jm-border-2) !important;
+    border-radius: 12px !important;
+}
+
+.upload-zone:hover {
+    border-color: #d7dbe0 !important;
+    background: rgba(243, 244, 246, .04) !important;
+}
+
+.upload-zone i {
+    color: var(--jm-mid) !important;
+}
+
+.progress-fill {
+    background: #d7dbe0 !important;
+}
+
+/* ===== 顶部实时健康状态条 (参考稿: 第一视觉焦点) ===== */
+.hero-row {
+    grid-column: 2;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+    margin-bottom: 16px;
+}
+
+.hero-stat {
+    background: var(--jm-panel);
+    border: 1px solid var(--jm-border);
+    border-radius: 16px;
+    padding: 14px 16px;
+}
+
+.hero-stat .k {
+    font-size: 12px;
+    color: var(--jm-mid);
+    display: flex;
+    align-items: center;
+    gap: 6px;
+}
+
+.hero-stat .k i { font-size: 12px; }
+
+.hero-stat .v {
+    font-size: 22px;
+    font-weight: 700;
+    margin-top: 6px;
+    font-variant-numeric: tabular-nums;
+    color: var(--jm-text);
+    font-family: Consolas, monospace;
+}
+
+.hero-stat .v.ok { color: var(--jm-ok); }
+.hero-stat .v.bad { color: var(--jm-err); }
+.hero-stat .sub { font-size: 12px; color: var(--jm-mid); margin-top: 4px; }
+
+/* 首行控件栏（查看更多 chip + 主页开关簇, 开关放明面不收纳） */
+.jm-main-controls {
+    grid-column: 2;
+    display: flex; flex-wrap: wrap; align-items: center;
+    gap: 10px 16px; margin-bottom: 6px;
+}
+.jm-sb-group { display: flex; align-items: center; gap: 6px; }
+.jm-sb-label { font-size: 11px; color: #aaa; }
+.jm-sb-group #jmRefreshRange { width: 90px; }
+
+/* 网络详情抽屉（首行下方, 固定首行不替换） */
+.detail-toggle {
+    display: inline-flex; align-items: center; gap: 8px;
+    color: var(--jm-mid); font-size: 13px; cursor: pointer;
+    user-select: none; padding: 8px 14px; width: fit-content;
+    border: 1px solid var(--jm-border-2); border-radius: 10px;
+    background: var(--jm-panel);
+    transition: border-color .15s ease, color .15s ease, background .15s ease;
+}
+.detail-toggle:hover { color: var(--jm-text); border-color: #d7dbe0; background: var(--jm-panel-2); }
+.net-detail { width: 100%; margin-bottom: 16px; }
+
+/* 【20260917 JMINNO】硬件卡"展开到全宽并置于页面最后"（仅桌面；移动端保持原位单列） */
+#hwExpandSlot { width: 100%; }
+#hwExpandSlot .card { margin: 0 0 16px 0; box-sizing: border-box; }
+.hw-fullwidth #hwList { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 0 26px; }
+.hw-fullwidth #netExtraList { display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 0 26px; }
+.hw-fullwidth #hwExtraWrap { grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 0 26px; }
+.hw-fullwidth #hwExtraWrap .hw-extra { display: contents; }            /* 【v144】让内部各块直接成为网格项→横铺 */
+.hw-fullwidth #hwExtraWrap .hw-sec-title { grid-column: 1 / -1; }
+/* 【v146 JMINNO】展开态：网络信息 + 出口与链路详情 并列一行（空间不够自动换行），高度不互相拉伸 */
+.hw-fullwidth #netDetail { display: grid !important; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; align-items: start; margin-top: 0; margin-bottom: 16px; }
+.hw-fullwidth #netExtraCard { margin-top: 0 !important; }
+.hw-fullwidth #hwExtraWrap[style*="display: none"] { display: none !important; }
+.hw-fullwidth #hwExtraWrap:not([style*="display: none"]) { display: grid; }
+.hw-fade { animation: hwFadeIn .22s ease; }
+@keyframes hwFadeIn { from { opacity: .4; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+/* 【v145 红队[93]】reduce-motion 无位移动画时的高亮提示：让"位置变了"可被感知（不动画面） */
+.hw-flash { animation: hwFlash .6s ease; }
+@keyframes hwFlash { 0% { box-shadow: 0 0 0 2px rgba(212,167,44,.95); } 100% { box-shadow: 0 0 0 2px rgba(212,167,44,0); } }
+.net-detail .card { margin-bottom: 0 !important; }
+
+/* 分组标题 */
+.nav-group {
+    font-size: 11px;
+    color: var(--jm-low);
+    margin: 12px 10px 4px;
+    letter-spacing: .5px;
+}
+
+/* ===== 电脑硬件信息卡 (原底部快捷栏位置) ===== */
+.rail-row {
+    grid-column: 2;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+    margin-top: 16px;
+}
+
+.hw-list { display: flex; flex-direction: column; gap: 2px; }
+.hw-empty { font-size: 13px; color: var(--jm-low); padding: 6px 2px; }
+.hw-sec { margin-top: 12px; }
+.hw-sec:first-child { margin-top: 0; }
+.hw-sec-title { font-size: 12px; color: var(--jm-mid); margin-bottom: 4px; font-weight: 600; letter-spacing: .3px; }
+.hw-row {
+    display: flex; justify-content: space-between; gap: 12px;
+    font-size: 13px; color: var(--jm-mid);
+    padding: 6px 2px; border-bottom: 1px solid var(--jm-border);
+}
+.hw-row:last-child { border-bottom: none; }
+.hw-row > span:first-child { white-space: nowrap; }
+#hwList.collapsed .hw-extra { display: none; }
+.hw-row b {
+    color: var(--jm-text); font-weight: 600;
+    font-family: Consolas, monospace; font-size: 12px; text-align: right;
+}
+.hw-nic {
+    display: block; padding: 10px 12px; margin-bottom: 8px;
+    border: 1px solid var(--jm-border); border-radius: 10px;
+    background: var(--jm-panel-2);
+}
+.hw-nic:last-child { margin-bottom: 0; }
+.hw-nic-name { font-size: 13px; color: var(--jm-text); font-weight: 600; }
+.hw-vendor { color: var(--jm-mid); font-weight: 400; }
+.hw-nic-meta {
+    font-size: 11px; color: var(--jm-mid); margin-top: 4px;
+    line-height: 1.7; font-family: Consolas, monospace; word-break: break-all;
+}
+.hw-flag {
+    display: inline-block; font-size: 11px; color: var(--jm-warn);
+    border: 1px solid rgba(212,167,44,.4); background: rgba(212,167,44,.1);
+    border-radius: 6px; padding: 1px 6px; margin-right: 6px; margin-top: 6px;
+}
+.hw-ok { color: var(--jm-ok); }
+
+.rail-card { margin-bottom: 0 !important; }
+
+.quick-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 10px;
+}
+
+.quick-item {
+    background: var(--jm-panel-2);
+    border: 1px solid var(--jm-border);
+    border-radius: 12px;
+    padding: 14px 8px;
+    color: var(--jm-mid);
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    font-family: inherit;
+}
+
+.quick-item i { font-size: 18px; color: var(--jm-mid); }
+
+.quick-item:hover {
+    border-color: var(--jm-border-2);
+    color: var(--jm-text);
+}
+
+.quick-item:hover i { color: var(--jm-text); }
+
+.addr-row, .sys-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 8px 2px;
+    font-size: 13px;
+    color: var(--jm-mid);
+    border-bottom: 1px solid var(--jm-border);
+}
+
+.addr-row:last-child, .sys-row:last-child { border-bottom: none; }
+
+.addr-row code {
+    color: var(--jm-text);
+    font-family: Consolas, monospace;
+    font-size: 12px;
+    background: var(--jm-panel-2);
+    padding: 2px 8px;
+    border-radius: 6px;
+    cursor: pointer;
+}
+
+.addr-row code:hover { background: #1b2027; }
+
+.sys-row b {
+    color: var(--jm-text);
+    font-weight: 600;
+    font-family: Consolas, monospace;
+    font-size: 12px;
+}
+
+/* ===== 滚动条 ===== */
+::-webkit-scrollbar-track { background: var(--jm-bg); }
+::-webkit-scrollbar-thumb { background: var(--jm-border-2); border-radius: 6px; }
+::-webkit-scrollbar-thumb:hover { background: #9ba3ad; }
+
+/* 【v155】诊断区与硬件展开放在右列(与其它卡片对齐), 左列留给侧栏, 滚动时不会被侧栏盖住; ≤900 顶部模式时在下方媒体查询里改回整行 */
+#netDiagView { grid-column: 2; }
+#hwExpandSlot { grid-column: 2; }
+
+/* 【v154】中窄屏(901px-1280px): 侧栏仍在左边占一列(把卡片挤开, 不盖内容), 主内容收成单列 */
+@media (max-width: 1280px) and (min-width: 901px) {
+    .hero-row { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .main-grid { grid-template-columns: minmax(0, 1fr) !important; }
+    .left-col, .mid-col, .right-col { width: 100%; }
+    .hw-row { flex-direction: column; align-items: flex-start; gap: 2px; }
+    .hw-row > span:first-child { white-space: normal; }
+    .hw-row b { text-align: left; }
+    .hw-nic-meta { font-size: 10px; }
+}
+
+/* ===== 窄屏(≤900): 侧栏收成顶部横排, 不丢导航 ===== */
+@media (max-width: 900px) {
+    .container { grid-template-columns: minmax(0, 1fr); }
+    .sidebar {
+        /* 【v153】窄屏/手机: 顶部横排且吸顶常驻, 滚动时始终可见 */
+        position: sticky;
+        top: 0;
+        z-index: 40;
+        max-height: none;
+        overflow-x: auto;
+        overflow-y: visible;
+        flex-direction: row;
+        align-items: center;
+        grid-row: auto;
+        grid-column: 1;
+        padding: 8px 10px;
+        gap: 8px;
+        background: var(--jm-panel);
+        border-radius: 0 0 12px 12px;
+    }
+    .sidebar .nav-item[style] { padding-left: 10px !important; font-size: 12px !important; }
+    .sidebar .brand { padding: 6px 10px; white-space: nowrap; }
+    .sidebar .side-status { display: none; }
+    .nav-item { white-space: nowrap; padding: 8px 10px; }
+    .nav-group { display: none; }
+    .hero-row { grid-column: 1; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .rail-row { grid-column: 1; grid-template-columns: minmax(0, 1fr); }
+    .header, .main-grid { grid-column: 1; }
+    #netDiagView, #hwExpandSlot { grid-column: 1; }
+    /* 【v153b】窄屏吸顶横条会挡住跳转目标顶部, 给导航目标留出上边距 */
+    #selfCheckZone, #ipMonitorCard, #stutterPanel, #traceCard, #lanDevicesCard, #natCard,
+    #netDiagView, #fileTransferSection, #cinemaSection, #communitySection, #logSection,
+    #detail-full_radar, #hwExpandSlot { scroll-margin-top: 76px; }
+    .main-grid { grid-template-columns: minmax(0, 1fr) !important; }
+    .left-col, .mid-col, .right-col { width: 100%; }
+    .jm-main-controls { grid-column: 1; }
+    /* 硬件卡窄屏适配: 标签与值上下排, 避免折行割裂与右侧裁切 */
+    .hw-row { flex-direction: column; align-items: flex-start; gap: 2px; }
+    .hw-row > span:first-child { white-space: normal; }
+    .hw-row b { text-align: left; }
+    .hw-nic-meta { font-size: 10px; }
+}

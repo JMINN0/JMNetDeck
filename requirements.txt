@@ -1,0 +1,15 @@
+# JM Network Toolkit V11 - 依赖清单
+# 格式：包名==版本号（锁定版本防止破坏性更新）
+
+setuptools==69.0.3
+fastapi==0.103.0
+uvicorn==0.23.2
+websockets==11.0.3
+python-multipart==0.0.6
+aiofiles==23.2.1
+requests==2.31.0
+pystray==0.19.5
+pillow==10.0.1
+psutil==5.9.8
+imageio-ffmpeg==0.4.9
+paramiko==5.1.0

@@ -1,0 +1,40 @@
+JM NetDeck
+Copyright (C) 2026 JMINNO
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as published
+by the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+--------------------------------------------------------------------------
+关于 AGPL 的选择理由
+--------------------------------------------------------------------------
+这个程序是一个在本机跑的 FastAPI 服务，默认配置里 allow_external: true，
+局域网内其他设备可以直接访问它的网页界面。
+
+如果选 MIT：任何人都可以拿这份代码闭源部署，改造之后当自己的产品卖，
+不需要回馈任何东西。
+如果选 GPLv3：只有分发二进制时才要求开源，把程序挂在服务器上给别人用
+不需要开源 —— 而本程序恰恰就是这种形态。
+选 AGPL 是因为它的第 13 条补上了这个缺口：通过网络提供服务时，
+使用者也应该能拿到源码。
+
+--------------------------------------------------------------------------
+商业授权
+--------------------------------------------------------------------------
+如果你的使用场景无法满足 AGPL-3.0 的要求（例如闭源集成到商业产品里），
+可以联系作者谈单独的商业授权。
+联系方式见仓库主页。
+
+--------------------------------------------------------------------------
+第三方组件
+--------------------------------------------------------------------------
+本程序包含或依赖的第三方组件、各自许可证和源码地址，见同目录的 NOTICE 文件。

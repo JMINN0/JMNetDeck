@@ -1,0 +1,8 @@
+{
+  "schema_version": 1,
+  "bind_host": "127.0.0.1",
+  "port": 0,
+  "lan_access": false,
+  "upload_dir": "",
+  "log_level": "info"
+}

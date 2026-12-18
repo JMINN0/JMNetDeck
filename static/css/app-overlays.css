@@ -1,0 +1,119 @@
+/* 浮动应用层：下载器 / 远程服务器（线路池在里面） */
+.jm-app-launch{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.jm-app-tile{display:flex;flex-direction:column;align-items:flex-start;gap:3px;padding:12px 14px;border:1px solid #232a33;border-radius:12px;background:rgba(255,255,255,.025);color:#e5e7eb;font:inherit;text-align:left;cursor:pointer;transition:border-color .16s,background .16s}
+.jm-app-tile:hover{border-color:#4b5563;background:rgba(255,255,255,.05)}
+.jm-app-tile i{font-size:15px;color:#9ba3ad}
+.jm-app-tile b{font-size:14px;font-weight:600}
+.jm-app-tile span{font-size:11px;color:#6b7480}
+@media (max-width:700px){.jm-app-launch{grid-template-columns:1fr}}
+
+.jm-app-overlay{position:fixed;inset:0;z-index:9200;display:flex;align-items:center;justify-content:center;padding:4vh 3vw;background:rgba(0,0,0,.38);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.jm-app-overlay.hidden{display:none}
+.jm-app-card{width:min(1500px,95vw);height:92vh;display:flex;flex-direction:column;overflow:hidden;border:1px solid rgba(255,255,255,.16);border-radius:18px;background:rgba(9,12,16,.78);backdrop-filter:blur(20px) saturate(120%);-webkit-backdrop-filter:blur(20px) saturate(120%);box-shadow:0 30px 90px rgba(0,0,0,.65)}
+.jm-app-head{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid rgba(255,255,255,.09);background:rgba(255,255,255,.025);flex-wrap:wrap}
+.jm-app-tabs{display:flex;gap:6px;align-items:center;flex-wrap:nowrap;min-width:0;flex:1;overflow-x:auto;scrollbar-width:none}
+.jm-app-tabs button{border:1px solid transparent;background:transparent;color:#9ba3ad;font:inherit;font-size:12.5px;padding:7px 14px;border-radius:999px;cursor:pointer}
+.jm-app-tabs button:hover{color:#fff;background:rgba(255,255,255,.05)}
+.jm-app-tabs button.active{color:#0b0e11;background:#e5e7eb;border-color:#e5e7eb;font-weight:600}
+.jm-app-close{margin-left:auto;flex:0 0 auto;border:1px solid #2a323d;background:transparent;color:#b8c0cc;font:inherit;font-size:12px;padding:7px 16px;border-radius:999px;cursor:pointer}
+.jm-app-close:hover{border-color:#666;color:#fff}
+.jm-app-card iframe{flex:1;width:100%;border:0;background:#0b0e11}
+@media (max-width:700px){
+  .jm-app-overlay{padding:0}
+  .jm-app-card{width:100vw;height:100vh;border-radius:0;border:0}
+  .jm-app-head{padding:8px 10px}
+}
+
+.three-app-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+.three-app-row > .app-mini{display:flex;flex-direction:column;gap:8px;padding:9px 9px 8px;min-width:0;min-height:82px;position:relative}
+.three-app-row > .app-mini.locked-section:not(.unlocked){display:none}
+.three-app-row > .app-mini.locked-section.unlocked{display:flex!important}
+.three-app-row > .app-mini[data-expanded="true"]{display:block!important;padding:0!important}
+.app-mini-head{display:flex;align-items:center;gap:5px;min-width:0;padding-right:0;font-size:11.5px;font-weight:600;color:#f3f4f6}
+.app-mini-head span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.app-mini-head i{flex:0 0 auto;color:#9ba3ad;font-size:12px}
+#cinemaSection .app-mini-head{padding-right:12px}
+@media (max-width: 600px) {
+    .app-mini-head { font-size: 10.5px; gap: 4px; }
+}
+.app-mini-btn{width:100%;height:26px;border:1px solid #2a333d;background:#0b0e11;color:#d7dbe0;border-radius:6px;font:inherit;font-size:11px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:4px}
+.app-mini-btn:hover{border-color:#22c55e;color:#22c55e}
+.app-mini-info{position:absolute;top:5px;right:5px;background:none;border:0;color:#666;font-size:10px;cursor:pointer;padding:2px}
+.app-mini-info:hover{color:#d7dbe0}
+.app-mini .info-panel{font-size:11px;line-height:1.5;color:#888;border-top:1px solid #1f262e;padding-top:6px}
+
+/* ===== 聊天放大、回到最新、AI 互聊 ===== */
+.chat-mode-tabs{display:flex;gap:6px;margin:0 0 10px;justify-content:flex-start}
+.chat-mode-tabs button{flex:0 0 auto;min-width:110px;height:28px;padding:0 14px;border:1px solid #2a333d;background:#0b0e11;color:#9ba3ad;border-radius:6px;font:inherit;font-size:12px;cursor:pointer}
+.chat-mode-tabs button:hover{color:#e5e7eb;border-color:#3a4652}
+.chat-mode-tabs button.active{color:#22c55e;border-color:#22c55e;background:rgba(34,197,94,.08);font-weight:600}
+.chat-msgs-wrap{position:relative}
+.chat-jump{position:absolute;right:8px;bottom:14px;width:30px;height:30px;border-radius:50%;border:1px solid #2a333d;background:#12161b;color:#e5e7eb;display:none;align-items:center;justify-content:center;cursor:pointer;z-index:5;box-shadow:0 4px 12px rgba(0,0,0,.4)}
+.chat-jump.show{display:flex}
+.chat-jump:hover{border-color:#22c55e;color:#22c55e}
+#communitySection.chat-expanded{position:fixed;inset:4vh 4vw;z-index:280;background:#0b0e11;border:1px solid #2a333d;border-radius:12px;box-shadow:0 0 0 100vmax rgba(0,0,0,.62),0 24px 70px rgba(0,0,0,.55);overflow:auto;padding:16px}
+#communitySection.chat-expanded .chat-messages{max-height:calc(100vh - 400px)!important;min-height:220px!important}
+#communitySection.chat-expanded .ai-messages{max-height:calc(100vh - 470px)!important;min-height:220px!important}
+#communitySection.chat-expanded #chatNormal{min-height:0}
+@media (max-width:700px){#communitySection.chat-expanded{inset:0;border-radius:0;border:0;padding:10px}#communitySection.chat-expanded .chat-messages{max-height:calc(100vh - 330px)!important}}
+
+.ai-gate{border:1px solid #2a333d;border-radius:8px;background:#0d1117;padding:12px}
+.ai-gate-title{font-size:13px;color:#e5e7eb;font-weight:600;margin-bottom:8px}
+.ai-gate-row{display:flex;gap:6px}
+.ai-gate-row input{flex:1;min-width:0;background:#1a1a22;border:1px solid #333;color:#fff;border-radius:6px;padding:8px;font:inherit;font-size:12px}
+.ai-hint{font-size:11px;color:#7f8a95;line-height:1.6}
+.ai-gate .ai-hint{margin-top:6px}
+.ai-top{display:flex;align-items:center;gap:8px;margin-bottom:8px;min-width:0}
+.ai-chip{border:1px solid #2a333d;border-radius:999px;padding:2px 9px;font-size:11px;color:#22c55e;background:rgba(34,197,94,.08);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ai-messages{display:flex;flex-direction:column;gap:6px;max-height:260px;min-height:120px;overflow-y:auto;border:1px solid #1f262e;border-radius:8px;background:#0a0d11;padding:8px;margin-bottom:8px}
+.ai-msg{border:1px solid #1f262e;background:#0d1117;border-radius:7px;padding:7px 8px;font-size:12px;line-height:1.55}
+.ai-msg.me{border-color:rgba(34,197,94,.45)}
+.ai-msg-head{display:flex;gap:6px;align-items:center;flex-wrap:wrap;color:#8b98a5;font-size:10.5px;margin-bottom:3px}
+.ai-msg-head b{color:#d7dbe0;font-weight:600}
+.ai-msg-body{color:#e5e7eb;white-space:pre-wrap;word-break:break-word}
+.ai-msg-foot{color:#6f7a85;font-size:10px;margin-top:3px}
+.ai-msg-foot .warn{color:#d4a72c}
+.ai-compose{border:1px solid #2a333d;border-radius:8px;padding:8px;background:#0d1117}
+.ai-row{display:flex;gap:6px;align-items:center;margin-bottom:6px;min-width:0}
+.ai-row select{flex:1;min-width:0;background:#1a1a22;border:1px solid #333;color:#ddd;border-radius:6px;padding:5px;font:inherit;font-size:11px}
+.ai-compose textarea{width:100%;box-sizing:border-box;background:#1a1a22;border:1px solid #333;color:#fff;border-radius:6px;padding:7px;font:inherit;font-size:12px;resize:vertical;min-height:44px}
+.ai-send-row{justify-content:flex-end;flex-wrap:wrap;margin-top:6px;margin-bottom:0}
+.ai-send-row label{font-size:11px;color:#9ba3ad;display:flex;align-items:center;gap:4px}
+.ai-send-row .ai-hint{margin-right:auto}
+.ai-friends{margin-top:8px;border-top:1px solid #1f262e;padding-top:8px;font-size:12px;color:#9ba3ad}
+.ai-friends summary{cursor:pointer;color:#b8c0cc}
+.ai-peer-form{display:grid;grid-template-columns:1fr 1.4fr 1fr auto;gap:5px;margin-top:7px}
+.ai-peer-form input{min-width:0;background:#1a1a22;border:1px solid #333;color:#fff;border-radius:6px;padding:6px;font:inherit;font-size:11px}
+.ai-peer-list{margin-top:6px;display:flex;flex-direction:column;gap:4px}
+.ai-peer-item{display:flex;align-items:center;gap:6px;border:1px solid #1f262e;border-radius:6px;padding:5px 7px;font-size:11px;color:#b8c0cc}
+.ai-peer-item span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ai-peer-item button{border:1px solid #3a2424;background:transparent;color:#e06c6c;border-radius:5px;font-size:10px;padding:2px 6px;cursor:pointer}
+@media (max-width:700px){.ai-peer-form{grid-template-columns:1fr}.ai-msg{font-size:11.5px}}
+/* MCP 独立入口卡片：放在三张小卡片下面 */
+.mcp-entry{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 10px;margin-top:8px;cursor:pointer}
+.mcp-entry-left{display:flex;align-items:center;gap:9px;min-width:0}
+.mcp-entry-left i{color:#22c55e;font-size:15px;flex:0 0 auto}
+.mcp-entry-left b{display:block;font-size:12px;color:#f3f4f6;font-weight:600}
+.mcp-entry-left span{display:block;font-size:10.5px;color:#8b98a5;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mcp-entry .app-mini-btn{width:auto;min-width:56px;padding:0 12px;flex:0 0 auto}
+.jm-app-title{display:flex;align-items:center;gap:8px;font-size:13px;color:#e5e7eb;font-weight:600;flex:1;min-width:0;padding:0 4px}
+.jm-app-title i{color:#22c55e}
+
+/* 聊天放大：和远程服务器一样的悬浮窗 + 背景遮罩 */
+.chat-backdrop{position:fixed;inset:0;z-index:279;background:rgba(0,0,0,.55);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);animation:chat-backdrop-in .16s ease-out}
+@keyframes chat-backdrop-in{from{opacity:0}to{opacity:1}}
+#communitySection.chat-expanded{background:rgba(11,14,17,.94)!important;backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 24px 70px rgba(0,0,0,.55)!important;animation:chat-panel-in .2s ease-out}
+@keyframes chat-panel-in{from{opacity:0;transform:translateY(8px) scale(.995)}to{opacity:1;transform:none}}
+.chat-close-btn{display:none!important}
+#communitySection.chat-expanded .chat-close-btn{display:inline-flex!important}
+@media (max-width:700px){.mcp-entry-left span{white-space:normal}.mcp-entry{padding:9px 8px}}
+/* 手机端：长 IPv6 地址和头部不要撑出横向滚动 */
+.hero-stat{min-width:0}
+#heroAddr{word-break:break-all;overflow-wrap:anywhere}
+.header{min-width:0}
+@media (max-width:720px){
+  .header{flex-direction:column;align-items:flex-start;gap:8px}
+  .hero-row{grid-template-columns:1fr!important}
+}
+.chat-mode-tabs button.has-wake{border-color:#d4a72c;color:#d4a72c;box-shadow:0 0 0 1px rgba(212,167,44,.35);animation:chat-wake 1.2s ease-in-out infinite alternate}
+@keyframes chat-wake{from{box-shadow:0 0 0 1px rgba(212,167,44,.2)}to{box-shadow:0 0 8px rgba(212,167,44,.65)}}

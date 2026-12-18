@@ -1,0 +1,156 @@
+/* JM 网络工具箱：系统字体与数字排版
+   只使用系统已装字体，不引入字体文件。 */
+
+:root {
+  --jm-font-ui: "Microsoft YaHei UI", "等线", "Segoe UI", system-ui, sans-serif;
+  --jm-font-num: "Bahnschrift", "Segoe UI Variable", "Segoe UI", sans-serif;
+}
+
+html,
+body {
+  font-family: var(--jm-font-ui) !important;
+  font-weight: 400;
+  line-height: 1.55;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+/* 页面标题、卡片标题、分组标题 */
+.header h1,
+.card-title,
+.jm-pv-title,
+.section-group-title,
+.jm-row-label,
+.hw-sec-title,
+.jm-app-title,
+.player-title,
+.ont-pop-title,
+.ont-sec-title,
+.srv-card .k,
+.dl-stat .k {
+  font-weight: 600 !important;
+  line-height: 1.25 !important;
+  letter-spacing: 0 !important;
+  text-transform: none !important;
+}
+
+body .header h1,
+body .card-title,
+body .jm-pv-title,
+body .jm-row-label,
+body .section-group-title {
+  line-height: 1.25 !important;
+}
+
+body .main-grid .jm-home-card .jm-pv-title {
+  line-height: 1.25 !important;
+}
+
+body .main-grid :is(#netDiagSection, #hwCard, #fileTransferSection, #cinemaSection,
+  #serverCard, #mcpEntryCard, #communitySection, #logSection) .jm-pv-title,
+body .main-grid :is(#netDiagSection, #hwCard, #fileTransferSection, #cinemaSection,
+  #serverCard, #mcpEntryCard, #communitySection, #logSection) .jm-pv-title > span {
+  line-height: 1.25 !important;
+}
+
+body .main-grid .jm-pv-metric,
+body #wanCard #heroWan,
+body #heroWan {
+  line-height: 1.2 !important;
+}
+
+/* 数值、IP、端口、延迟、百分比、流量、时间 */
+.hero-stat .v,
+.side-status b,
+.ip-item code,
+.ip-block code,
+.jm-wan-lat b,
+#jmTopVer,
+#nat-mapped,
+#nat-local,
+.lan-mono,
+#topo-unified-table,
+.stat-value,
+.stats-value,
+.metric-value,
+.srv-card .v,
+.srv-subrow .val,
+.srv-path,
+.srv-list.mono a span:first-child,
+.ont-v,
+.jm-tb-px,
+.set-value,
+#externalPort,
+.log-time,
+.log-ip,
+.latency,
+.jm-mon-item,
+.jm-addr-host,
+.jm-addr-port,
+.jm-haddr,
+.jm-pv-metric b,
+#diagResultBarScore {
+  font-family: var(--jm-font-num) !important;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+  font-weight: 500 !important;
+  line-height: 1.2;
+}
+
+/* 卡片指标整行用数字字体，但标签仍保持正常字重 */
+.jm-pv-metric,
+.jm-pv-sum,
+.hero-stat .sub,
+.jm-hmeta,
+.jm-net-clamp {
+  font-family: var(--jm-font-num) !important;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+  font-weight: 400 !important;
+}
+
+/* 所有强调值统一数字字体和 500 字重；中文回退到雅黑 */
+body b,
+body strong {
+  font-family: var(--jm-font-num) !important;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
+  font-weight: 500 !important;
+  line-height: 1.2;
+}
+
+body .main-grid .jm-pv-metric b,
+body .jm-pv-metric b {
+  font-weight: 500 !important;
+}
+
+body #wanCard #heroWan,
+body #heroWan {
+  font-weight: 500 !important;
+}
+
+/* 卡片说明和正文保持 400 */
+.jm-pv-metric span,
+.jm-pv-metric i,
+.card-sub,
+.hint,
+.ont-note,
+.ont-pop-foot-note {
+  font-weight: 400;
+}
+
+/* 英文缩写只给很轻的字距；中文标签不加 */
+.hero-stat .k,
+#statusBadge,
+.jm-tb-chip {
+  letter-spacing: 0.02em;
+}
+
+/* 旧页面里写死的 Consolas 数值统一换掉，保留日志正文的等宽可读性 */
+#netDiagView .stat-value,
+#netDiagView .stats-value,
+.srv-list.mono a span:first-child,
+.taskbar-card .jm-tb-px,
+#jmTaskbarCard .jm-tb-px {
+  font-family: var(--jm-font-num) !important;
+}
