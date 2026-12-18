@@ -39,19 +39,53 @@ def write_result(payload: dict) -> None:
         raise
 
 
+_LOCK_OWNED = False
+
+
+def _pid_alive(pid: int) -> bool:
+    if not pid or pid <= 0:
+        return False
+    try:
+        import psutil
+        return bool(psutil.pid_exists(pid))
+    except Exception:
+        try:
+            import ctypes
+            h = ctypes.windll.kernel32.OpenProcess(0x1000, False, int(pid))
+            if not h:
+                return False
+            code = ctypes.c_ulong(0)
+            ok = ctypes.windll.kernel32.GetExitCodeProcess(h, ctypes.byref(code))
+            ctypes.windll.kernel32.CloseHandle(h)
+            return bool(ok and code.value == 259)
+        except Exception:
+            return False
+
+
+def release_own_lock() -> None:
+    global _LOCK_OWNED
+    if not _LOCK_OWNED:
+        return
+    try:
+        with open(LOCK, encoding="utf-8") as f:
+            info = json.load(f)
+        if int(info.get("pid") or 0) == os.getpid():
+            LOCK.unlink(missing_ok=True)
+    except Exception:
+        pass
+    _LOCK_OWNED = False
+
+
 def acquire_lock(target_pid: int, port: int) -> bool:
     """用 O_CREAT|O_EXCL 抢锁。已有活的 agent 就不重复启动。"""
+    global _LOCK_OWNED
     if LOCK.exists():
         try:
             with open(LOCK, encoding="utf-8") as f:
                 info = json.load(f)
             other = int(info.get("pid") or 0)
-            if other and other != os.getpid():
-                try:
-                    os.kill(other, 0)
-                    return False
-                except OSError:
-                    pass
+            if other and other != os.getpid() and _pid_alive(other):
+                return False
         except Exception:
             pass
         try:
@@ -63,6 +97,7 @@ def acquire_lock(target_pid: int, port: int) -> bool:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump({"pid": os.getpid(), "target": target_pid, "port": port,
                        "at": int(time.time() * 1000)}, f)
+        _LOCK_OWNED = True
         return True
     except FileExistsError:
         return False
@@ -113,7 +148,7 @@ def api_ok(port: int, started_at_ms: int, timeout: float = 2.0) -> bool:
     if not data:
         return False
     try:
-        return int(data.get("started_at") or 0) >= started_at_ms - 5000
+        return int(data.get("started_at") or 0) >= started_at_ms - 500
     except Exception:
         return False
 
@@ -181,8 +216,5 @@ if __name__ == "__main__":
     try:
         code = main()
     finally:
-        try:
-            LOCK.unlink(missing_ok=True)
-        except Exception:
-            pass
+        release_own_lock()
     sys.exit(code)

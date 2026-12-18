@@ -79,7 +79,7 @@ SHELL_EXTRA_SUFFIXES = (".exe", ".bin", ".json", ".txt", ".md")
 COLD_FILES = (
     "launcher.py", "tray_app.py", "stop_server.py", "boot_check.py", "version.json",
     "jm_update_restart.py", "jm_hidewin.py", "jm_sysmon.py",
-    "jm_app_settings.py", "jm_strip_control.py",
+    "jm_app_settings.py", "jm_strip_control.py", "jm_apply_pending.py",
 )
 
 # 永远不碰的东西
@@ -593,6 +593,8 @@ def _zip_rel_name(name: str) -> str:
     for part in parts:
         if ":" in part:
             raise ValueError("压缩包里有非法路径：%s" % name)
+        if part != part.rstrip(" ."):
+            raise ValueError("压缩包里有 Windows 末尾空格/点的非法路径：%s" % name)
         if part.split(".")[0].lower() in WIN_RESERVED:
             raise ValueError("压缩包里有系统保留文件名：%s" % name)
     return "/".join(parts)
@@ -646,10 +648,15 @@ def _extract_zip(zip_path: Path, stage_dir: Path):
     stage_resolved = stage_dir.resolve()
     with zipfile.ZipFile(zip_path) as zf:
         members = []
+        seen_names = set()
         for info in zf.infolist():
             rel = _zip_rel_name(info.filename)
             if not rel or info.is_dir():
                 continue
+            key0 = rel.lower()
+            if key0 in seen_names:
+                raise ValueError("压缩包里有重复文件：%s" % rel)
+            seen_names.add(key0)
             mode = (info.external_attr >> 16) & 0xFFFF
             if stat.S_ISLNK(mode):
                 raise ValueError("压缩包里有符号链接：%s" % info.filename)
@@ -668,10 +675,15 @@ def _extract_zip(zip_path: Path, stage_dir: Path):
         if total_unzipped > MAX_UNZIPPED_BYTES:
             raise ValueError("压缩包解压后超过 %d MB，已拒绝" % (MAX_UNZIPPED_BYTES // 1024 // 1024))
 
+        seen_final = set()
         for info, rel in members:
             kind = _kind_for_rel(rel)
             if not kind:
                 continue
+            keyf = rel.lower()
+            if keyf in seen_final:
+                raise ValueError("压缩包里有重复文件：%s" % rel)
+            seen_final.add(keyf)
             target = (stage_dir / rel).resolve()
             if target != stage_resolved and stage_resolved not in target.parents:
                 raise ValueError("压缩包里的 %s 会写到项目目录之外，已拒绝" % rel)
@@ -854,14 +866,38 @@ async def download_update(request: Request):
             yield json.dumps({"type": "progress", "phase": "download", "percent": 1, "loaded": 0, "total": 0}, ensure_ascii=False) + "\n"
             headers = {"User-Agent": "JM-Toolbox-Updater", "Accept": "application/octet-stream"}
             token = cfg.get("github_token") or ""
-            if token:
-                headers["Authorization"] = "Bearer " + token
-            try:
-                resp = requests.get(zip_url, headers=headers, stream=True, timeout=(8, 60), allow_redirects=True)
-            except requests.exceptions.Timeout:
-                raise RuntimeError("下载更新包超时")
-            except requests.exceptions.RequestException as exc:
-                raise RuntimeError("下载更新包失败：%s" % exc)
+            from urllib.parse import urlparse as _urlparse, urljoin as _urljoin
+            cur_url = zip_url
+            resp = None
+            for _hop in range(6):
+                try:
+                    hop_headers = dict(headers)
+                    if token and (_urlparse(cur_url).hostname or "").lower() == "github.com":
+                        hop_headers["Authorization"] = "Bearer " + token
+                    resp = requests.get(cur_url, headers=hop_headers, stream=True, timeout=(8, 60), allow_redirects=False)
+                except requests.exceptions.Timeout:
+                    raise RuntimeError("下载更新包超时")
+                except requests.exceptions.RequestException as exc:
+                    raise RuntimeError("下载更新包失败：%s" % exc)
+                if resp.status_code in (301, 302, 303, 307, 308):
+                    loc = resp.headers.get("Location") or ""
+                    try:
+                        resp.close()
+                    except Exception:
+                        pass
+                    if not loc:
+                        raise RuntimeError("下载重定向缺少地址")
+                    nxt = _urljoin(cur_url, loc)
+                    pu = _urlparse(nxt)
+                    if pu.scheme != "https" or (pu.hostname or "").lower() not in (
+                        "github.com", "release-assets.githubusercontent.com", "objects.githubusercontent.com"
+                    ):
+                        raise RuntimeError("更新包下载被重定向到非 GitHub 地址，已拒绝")
+                    cur_url = nxt
+                    continue
+                break
+            if resp is None:
+                raise RuntimeError("下载更新包失败：重定向次数过多")
             with resp:
                 if resp.status_code == 404:
                     raise RuntimeError("更新包资产不存在（404），可能已被替换")
@@ -875,10 +911,13 @@ async def download_update(request: Request):
                     raise OverflowError
                 loaded = 0
                 last_emit = 0.0
+                dl_started = time.time()
                 with open(tmp_zip, "wb") as out:
                     for chunk in resp.iter_content(1 << 16):
                         if not chunk:
                             continue
+                        if time.time() - dl_started > 600:
+                            raise RuntimeError("下载更新包超时（超过 10 分钟）")
                         loaded += len(chunk)
                         if loaded > MAX_UPLOAD_BYTES:
                             raise OverflowError
@@ -893,6 +932,8 @@ async def download_update(request: Request):
                             yield json.dumps({"type": "progress", "phase": "download", "percent": round(pct, 1), "loaded": loaded, "total": total}, ensure_ascii=False) + "\n"
             if not tmp_zip.is_file() or tmp_zip.stat().st_size == 0:
                 raise ValueError("下载的更新包是空的")
+            if total > 0 and tmp_zip.stat().st_size != total:
+                raise ValueError("更新包下载不完整（%d/%d 字节）" % (tmp_zip.stat().st_size, total))
             build = time.strftime("%Y%m%d_%H%M%S")
             n = 1
             stage_dir = STAGING_ROOT / ("download-" + build)
@@ -905,6 +946,15 @@ async def download_update(request: Request):
             entries = _extract_zip(tmp_zip, stage_dir)
             if not entries:
                 raise ValueError("压缩包里没有可更新的文件（只收 static/**、plates/**/*.py 和根目录白名单文件）")
+            version_build = ""
+            try:
+                vp = stage_dir / "version.json"
+                if vp.is_file():
+                    vb = json.loads(vp.read_text(encoding="utf-8"))
+                    if isinstance(vb, dict):
+                        version_build = str(vb.get("build") or "").strip()
+            except Exception:
+                version_build = ""
             total_bytes = sum(e["size"] for e in entries)
             write_state({
                 "state": "staged",
@@ -924,6 +974,7 @@ async def download_update(request: Request):
                 "hot_count": sum(1 for e in entries if e["kind"] == "hot"),
                 "cold_count": sum(1 for e in entries if e["kind"] == "cold"),
                 "total_bytes": total_bytes,
+                "version_build": version_build,
             }}, ensure_ascii=False) + "\n"
         except OverflowError:
             if stage_dir is not None:
@@ -970,9 +1021,11 @@ async def apply_update(request: Request):
     if not hot and not cold:
         return JSONResponse({"ok": False, "msg": "这次更新里没有可用的文件"}, status_code=400)
 
-    backup_dir = BACKUP_ROOT / state["build"]
+    backup_dir = BACKUP_ROOT / (str(state["build"]) + "-hot-" + uuid.uuid4().hex[:8])
     applied = []
+    created = []
     try:
+        backup_dir.mkdir(parents=True, exist_ok=True)
         for entry in hot:
             rel = entry["path"]
             src = stage_dir / rel
@@ -984,7 +1037,10 @@ async def apply_update(request: Request):
             if dst.is_file():
                 bak = backup_dir / rel
                 bak.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copy2(dst, bak)
+                if not bak.exists():
+                    shutil.copy2(dst, bak)
+            else:
+                created.append(rel)
             _atomic_copy(src, dst)
             applied.append(rel)
     except Exception as exc:
@@ -996,8 +1052,20 @@ async def apply_update(request: Request):
                 if bak.is_file():
                     _atomic_copy(bak, HOME / rel)
                     rolled.append(rel)
+                elif rel in created:
+                    pdel = HOME / rel
+                    if pdel.exists():
+                        pdel.unlink()
+                    rolled.append(rel)
             except Exception:
                 logger.exception("[自更新] 回滚 %s 失败", rel)
+        try:
+            state["state"] = "failed"
+            state["error"] = "apply-failed: %s" % exc
+            state["failed_at"] = int(time.time() * 1000)
+            write_state(state)
+        except Exception:
+            logger.exception("[自更新] 写应用失败状态失败")
         return JSONResponse(
             {"ok": False, "msg": f"应用失败并已回滚：{exc}", "rolled_back": rolled},
             status_code=500,
@@ -1026,6 +1094,10 @@ async def restart_service(request: Request):
 
     import subprocess
     import sys as _sys
+
+    state = read_state()
+    if state.get("state") != "applied_static":
+        return JSONResponse({"ok": False, "msg": "没有等待重启应用的后端更新"}, status_code=400)
 
     home = HOME
     agent = home / "jm_update_restart.py"

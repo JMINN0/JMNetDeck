@@ -93,6 +93,7 @@
   var autoTimer = 0;
   var autoBusy = false;
   var autoBackendMissing = false;
+  var autoBlockedTag = '';
   var prepared = null;
   var closePlan = null;
   var pendingInstallMode = null;
@@ -347,17 +348,25 @@
     try { localStorage.removeItem(LS_READY); localStorage.removeItem(LS_CLOSE); } catch (e) {}
     notifyShellClosePlan(false);
   }
-  function restorePreparedState() {
+  function restorePreparedState(info) {
     var m = loadReadyMarker();
     var cp = loadClosePlan();
     if (!m) {
-      if (cp) { closePlan = null; saveClosePlan(); notifyShellClosePlan(false); }
+      if (cp) { closePlan = null; saveClosePlan(); }
+      notifyShellClosePlan(false);
       return;
     }
     var target = stripV(m.tag);
     if (badgeBuild && badgeBuild === target) { clearPreparedState(); return; }
     if (badgeBuild && m.oldBuild && m.oldBuild !== badgeBuild) { clearPreparedState(); return; }
+    var us = (info && typeof info.update_state !== 'undefined') ? String(info.update_state || '') : null;
+    if (us !== null) {
+      if (us === 'failed' || us === 'done' || us === '') { clearPreparedState(); return; }
+      if (us !== 'staged' && us !== 'applied_static') { clearPreparedState(); return; }
+    }
     prepared = m;
+    if (us === 'applied_static' && !prepared.applied) { prepared.applied = true; saveReadyMarker(); }
+    if (us === 'staged' && prepared.applied) { prepared.applied = false; saveReadyMarker(); }
     if (cp && cp.tag === m.tag) { closePlan = cp; notifyShellClosePlan(cp.need_restart !== false); }
     else { closePlan = null; saveClosePlan(); notifyShellClosePlan(false); }
     if (!isGuest()) showMainReady(prepared, !!closePlan);
@@ -369,7 +378,8 @@
       body: L.body || '', published_at: L.published_at || '', zip_name: L.zip_name || '', zip_size: L.zip_size || 0,
       stageBuild: (stage && stage.build) || '', file_count: (stage && stage.file_count) || 0,
       hot_count: (stage && stage.hot_count) || 0, cold_count: (stage && stage.cold_count) || 0,
-      total_bytes: (stage && stage.total_bytes) || 0, cold_files: [], applied: false, need_restart: true, at: Date.now()
+      total_bytes: (stage && stage.total_bytes) || 0, version_build: String((stage && stage.version_build) || '').trim(),
+      cold_files: [], applied: false, need_restart: true, at: Date.now()
     };
   }
 
@@ -662,26 +672,32 @@
   function renderUpdateActions() {
     var box = $('jmUpdActions'); if (!box) return;
     var d = lastCheckData;
-    if (!d || !d.ok || !d.configured || !d.has_update || !d.latest) { box.innerHTML = ''; return; }
-    var tag = latestTagOf(d);
-    var oldB = badgeBuild || ((d.current && d.current.build) || '');
+    var hasCheckUpdate = !!(d && d.ok && d.configured && d.has_update && d.latest);
+    if (!autoBusy && !prepared) {
+      if (!hasCheckUpdate) { box.innerHTML = ''; return; }
+    }
+    var tag = prepared ? prepared.tag : (hasCheckUpdate ? latestTagOf(d) : '');
+    if (!tag) { box.innerHTML = ''; return; }
+    var oldB = (prepared && prepared.oldBuild) || badgeBuild || ((d && d.current && d.current.build) || '');
     var pair = versionPairHtml(oldB, tag);
+    var checkFailNote = (prepared && (!d || !d.ok || !d.configured || d.ok === false))
+      ? '<div class="jm-upd-action-note" style="color:#8b98a5">当前检查更新失败或未联网，已下载的更新仍可直接安装。</div>' : '';
     var html = '';
     if (autoBusy) {
       html += '<div class="jm-upd-action-card"><div class="jm-upd-action-title">正在后台处理更新…</div>'
         + '<div class="jm-upd-action-sub">' + pair + '</div>'
         + '<div class="jm-upd-note" style="margin-top:6px">进度显示在主界面右下角；完成后可选择现在安装或关闭 app 时自动安装。</div></div>';
-    } else if (prepared && prepared.tag === tag) {
-      var cm = !!(closePlan && closePlan.tag === tag);
+    } else if (prepared) {
+      var cm = !!(closePlan && closePlan.tag === prepared.tag);
       html += '<div class="jm-upd-action-card ready"><div class="jm-upd-action-title">' + (cm ? '已设置：关闭 app 时自动安装' : '更新已就绪') + '</div>'
         + '<div class="jm-upd-action-sub">' + pair + '</div>'
         + '<div class="jm-upd-action-btns">'
         + '<button type="button" id="jmUpdInstallNow" class="jm-upd-btn primary">现在安装</button>'
         + (cm
-            ? '<button type="button" id="jmUpdCloseCancel" class="jm-upd-btn">取消关闭时安装</button>'
+            ? '<button type="button" id="jmUpdCloseCancel" class="jm-upd-btn">暂不关窗自动安装</button>'
             : '<button type="button" id="jmUpdInstallClose" class="jm-upd-btn">关闭 app 时自动安装</button>')
         + '</div>'
-        + (cm ? '<div class="jm-upd-action-note">关闭工具箱窗口时后台会自动重启并应用更新；下次打开即为新版本。</div>' : '')
+        + (cm ? '<div class="jm-upd-action-note">只取消关闭窗口时的自动重启；已应用的网页更新不会回退，下次重启后台时仍会完成更新。</div>' : checkFailNote)
         + '</div>';
     } else {
       html += '<div class="jm-upd-action-card"><div class="jm-upd-action-title">发现新版本</div>'
@@ -744,6 +760,12 @@
         mainProgSetTarget(p2);
       }
     }).then(async function (stage) {
+      var vb = String((stage && stage.version_build) || '').trim();
+      var hasVb = !!(stage && Object.prototype.hasOwnProperty.call(stage, 'version_build'));
+      if (hasVb && (!vb || vb !== stripV(tag))) {
+        autoBlockedTag = tag;
+        throw new Error('更新包 version.json 版本（' + (vb || '缺失') + '）与 Release 标签 ' + tag + ' 不一致，已停止安装');
+      }
       prepared = buildPrepared(tag, oldB, d, stage);
       saveReadyMarker();
       mainCreepStop();
@@ -776,6 +798,22 @@
     if (!prepared) { autoBusy = false; return; }
     autoBusy = true;
     if (mode !== 'close' && closePlan) { closePlan = null; saveClosePlan(); notifyShellClosePlan(false); }
+    if (prepared.applied) {
+      var vr = await api('/app/version', undefined, 5000).catch(function () { return null; });
+      var us = vr && vr.data && typeof vr.data.update_state !== 'undefined' ? String(vr.data.update_state || '') : null;
+      if (us !== null) {
+        if (us === 'staged') {
+          prepared.applied = false;
+          saveReadyMarker();
+        } else if (us !== 'applied_static') {
+          clearPreparedState();
+          autoBusy = false;
+          showMainError('更新状态已失效', '后台没有待应用的更新（状态：' + (us || '空') + '），请点击更新卡片重新下载安装。');
+          syncModalActions();
+          return;
+        }
+      }
+    }
     if (!prepared.applied) {
       var ok = await applyPreparedFlow();
       if (!ok) return;
@@ -795,24 +833,26 @@
     mainCreepStart(86);
     try {
       var vr = await api('/app/version', undefined, 5000).catch(function () { return null; });
-      var us = vr && vr.data && vr.data.update_state;
+      var us = vr && vr.data && typeof vr.data.update_state !== 'undefined' ? String(vr.data.update_state || '') : null;
+      if (us === 'failed') { clearPreparedState(); throw new Error('上次更新应用失败已回滚，请重新下载更新'); }
       if (us === 'applied_static') {
         prepared.applied = true; saveReadyMarker();
         mainCreepStop(); mainProgSetTarget(100); await mainProgWait(100, 3000); await sleep(220);
         return true;
       }
+      if (us === '' || us === 'done') { clearPreparedState(); throw new Error('后台没有待应用的更新，请重新下载更新'); }
       var r = await api('/app/update/apply', {}, 120000);
       if (!r.ok || !r.data.ok) {
         var errMsg = String((r.data && r.data.msg) || ('HTTP ' + r.status));
         var vr2 = await api('/app/version', undefined, 5000).catch(function () { return null; });
-        var us2 = vr2 && vr2.data && vr2.data.update_state;
+        var us2 = vr2 && vr2.data && typeof vr2.data.update_state !== 'undefined' ? String(vr2.data.update_state || '') : null;
         if (us2 === 'applied_static') {
           prepared.applied = true; saveReadyMarker();
           mainCreepStop(); mainProgSetTarget(100); await mainProgWait(100, 3000); await sleep(220);
           return true;
         }
-        if (us2 === 'failed') throw new Error('后端更新应用失败，已回滚：' + String((vr2.data && vr2.data.update_error) || errMsg));
-        if (us2 === 'staged' || /没有待应用|暂存目录|暂存状态/.test(errMsg)) {
+        if (us2 === 'failed') { clearPreparedState(); throw new Error('后端更新应用失败，已回滚：' + String((vr2.data && vr2.data.update_error) || errMsg)); }
+        if (us2 === 'staged' || us2 === '' || /没有待应用|暂存目录|暂存状态/.test(errMsg)) {
           clearPreparedState();
           throw new Error('暂存状态已失效，请返回更新界面重新安装：' + errMsg);
         }
@@ -850,18 +890,26 @@
     mainCreepStart(93);
     try {
       var before = await api('/app/version', undefined, 8000);
-      var oldBoot = (before && before.data && before.data.boot_id) || '';
-      var beforeBuild = (before && before.data && before.data.build) || oldB;
+      if (!before || !before.ok || !before.data || !before.data.boot_id) throw new Error('读取当前版本失败，请稍后重试');
+      var oldBoot = String(before.data.boot_id || '');
+      var beforeBuild = String(before.data.build || oldB || '');
       var r = await api('/app/update/restart', {}, 30000);
       if (!r.ok || !r.data.ok) throw new Error((r.data && r.data.msg) || ('HTTP ' + r.status));
-      pollMainReboot(oldBoot, beforeBuild || oldB, tag, pair);
+      var expected = String(prepared.version_build || stripV(tag) || '').trim();
+      pollMainReboot(oldBoot, beforeBuild || oldB, tag, pair, expected);
     } catch (e) {
       mainCreepStop(); autoBusy = false;
       showMainError('重启失败', String((e && e.message) || e));
       syncModalActions();
     }
   }
-  function pollMainReboot(oldBoot, oldBuild, targetTag, pair) {
+  function pollMainReboot(oldBoot, oldBuild, targetTag, pair, expectedBuild) {
+    if (!oldBoot) {
+      autoBusy = false;
+      showMainError('重启失败', '没有读到重启前的进程标识，请稍后重试。');
+      syncModalActions();
+      return;
+    }
     var started = Date.now(), hits = 0, grace = 0;
     var tick = async function () {
       var timeUp = Date.now() - started > 120000;
@@ -872,13 +920,14 @@
           hits++;
           if (hits >= 2) {
             if (d.update_state === 'failed') {
-              mainCreepStop(); autoBusy = false;
+              mainCreepStop(); autoBusy = false; clearPreparedState();
               showMainError('更新没有生效', '启动应用更新时失败，已保留旧版本：' + String(d.update_error || '请检查 update_restart.log'));
               syncModalActions(); return;
             }
-            if (oldBuild && d.build === oldBuild) {
-              mainCreepStop(); autoBusy = false;
-              showMainError('更新没有生效', '服务已重启，但版本号仍是 v' + oldBuild + '。后端文件可能被占用或校验失败。');
+            var exp = String(expectedBuild || '').trim();
+            if ((oldBuild && d.build === oldBuild) || (exp && d.build !== exp)) {
+              mainCreepStop(); autoBusy = false; clearPreparedState();
+              showMainError('更新没有生效', '服务已重启，但版本号是 v' + String(d.build || '未知') + '，期望 v' + (exp || '新版本') + '。后端文件可能被占用或校验失败。');
               syncModalActions(); return;
             }
             mainCreepStop();
@@ -909,6 +958,12 @@
     } catch (e) {}
     clearPreparedState();
     autoBusy = false;
+    // 重启会按现行策略清空访问密码；清掉旧验证缓存，避免新页面 checkPasswordStatus 再触发第二次刷新吃掉成功卡片
+    try {
+      localStorage.removeItem('jm_chat_unread_boot');
+      sessionStorage.removeItem('jm_pwd');
+      sessionStorage.removeItem('jm_verified');
+    } catch (e) {}
     location.reload();
   }
 
@@ -1309,8 +1364,6 @@
       msg('更新包 ' + fmtSize(file.size) + ' 超过 80MB，换一个小一点的包', '#ef4444');
       return;
     }
-    if (prepared || closePlan) clearPreparedState();
-    if (mainWidgetState !== 'hidden') hideMainWidget();
     renderProgress('正在上传更新包', file.name + ' · ' + fmtSize(file.size), '请保持页面打开，上传完成后会先校验压缩包');
     setProgressTarget(3);
     var lastPct = 3;
@@ -1342,6 +1395,8 @@
       setProgressTarget(100);
       await waitProgressAtLeast(100, 3500);
       await sleep(220);
+      if (prepared || closePlan) clearPreparedState();
+      if (mainWidgetState !== 'hidden') hideMainWidget();
       finishProgressBusy();
       renderReady(d);
     } catch (e) {
@@ -1356,8 +1411,6 @@
     var srcEl = $('jmUpdSrc');
     var src = (srcEl && srcEl.value || '').trim();
     if (!src) { msg('先填一个更新包目录', '#f0a35e'); return; }
-    if (prepared || closePlan) clearPreparedState();
-    if (mainWidgetState !== 'hidden') hideMainWidget();
     try { localStorage.setItem(LS_KEY, src); } catch (e) {}
     renderProgress('正在检查更新源', src, '正在读取文件并校验清单…');
     setProgressTarget(6);
@@ -1374,6 +1427,8 @@
       setProgressTarget(100);
       await waitProgressAtLeast(100, 3500);
       await sleep(200);
+      if (prepared || closePlan) clearPreparedState();
+      if (mainWidgetState !== 'hidden') hideMainWidget();
       finishProgressBusy();
       renderReady(d);
     } catch (e) {
@@ -1477,8 +1532,12 @@
     setProgressTarget(6);
     try {
       var before = await api('/app/version', undefined, 8000);
-      var oldBoot = (before && before.data && before.data.boot_id) || '';
-      var oldBuild = (before && before.data && before.data.build) || '';
+      if (!before || !before.ok || !before.data || !before.data.boot_id) {
+        showProgressError('重启失败', '读取当前版本失败，请稍后重试。', '返回更新面板', function () { renderMain(); });
+        return;
+      }
+      var oldBoot = String(before.data.boot_id || '');
+      var oldBuild = String(before.data.build || '');
       var needBuildChange = pendingVersionCold && !!oldBuild;
       setProgressText('正在重启服务', '正在关闭旧的后端进程…', '');
       setProgressTarget(18);
@@ -1589,7 +1648,7 @@
           }
           if (prepared && prepared.tag === tag) {
             if (!autoBusy && !isGuest()) showMainReady(prepared, !!(closePlan && closePlan.tag === tag));
-          } else if (autoEnabled && !autoBusy && !autoBackendMissing && !progressBusy && !busy && !isGuest() && d.latest && d.latest.zip_url) {
+          } else if (autoEnabled && !autoBusy && !autoBackendMissing && !progressBusy && !busy && !isGuest() && d.latest && d.latest.zip_url && tag !== autoBlockedTag) {
             runPrepare(d, null);
           }
         } else if (!autoBusy) {
@@ -1621,20 +1680,28 @@
   function bindBadge() {
     var el = badge();
     if (!el || el.dataset.jmUpdBound === '1') return;
-    el.dataset.jmUpdBound = '1';
-    el.style.cursor = 'pointer';
-    el.title = '点击检查更新';
-    el.onclick = null;
-    el.addEventListener('click', function () { openModal(); });
+    if (el.dataset.jmUpdClick !== '1') {
+      el.dataset.jmUpdClick = '1';
+      el.style.cursor = 'pointer';
+      el.title = '点击检查更新';
+      el.onclick = null;
+      el.addEventListener('click', function () { openModal(); });
+    }
     loadPrefs();
+    function retry() {
+      if (window.__jmUpdBindRetry) return;
+      window.__jmUpdBindRetry = setTimeout(function () { window.__jmUpdBindRetry = 0; bindBadge(); }, 3000);
+    }
     api('/app/version').then(function (r) {
+      if (!r || !r.ok) { retry(); return; }
       var info = r.data || {};
-      if (!info.build) return;
+      if (!info.build) { retry(); return; }
+      el.dataset.jmUpdBound = '1';
       el.dataset.jmBuild = info.build;
       el.dataset.jmBoot = info.boot_id || '';
       badgeBuild = info.build;
       renderBadge();
-      restorePreparedState();
+      restorePreparedState(info);
       var showedSuccess = showLastSuccessIfAny();
       if (!showedSuccess) renderBadge();
       refreshBadgeUpdate();
@@ -1646,7 +1713,19 @@
         });
         rescheduleAuto();
       }
-    }).catch(function () {});
+      if (!window.__jmGuestWatch && document.body) {
+        window.__jmGuestWatch = true;
+        try {
+          var mo = new MutationObserver(function () {
+            if (isGuest()) {
+              hideMainWidget();
+              if (autoTimer) { clearTimeout(autoTimer); autoTimer = 0; }
+            }
+          });
+          mo.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+        } catch (e) {}
+      }
+    }).catch(function () { retry(); });
   }
 
   /* ---------- 版本徽章旁边的实时监控 ----------
