@@ -350,6 +350,9 @@ MAX_UPLOAD_BYTES = 80 * 1024 * 1024
 MAX_UNZIPPED_BYTES = 500 * 1024 * 1024
 GITHUB_TIMEOUT = 8
 REPO_RE = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
+# 【20261219】默认绑定的公开更新仓库。update_source.json 不进公开导出，
+# 新装的副本没有这个文件时也照样能查到 GitHub Release 更新；本地配置了别的仓库时以配置为准。
+DEFAULT_GITHUB_REPO = "JMINN0/JMNetDeck"
 COLD_FILES_LOWER = {name.lower() for name in COLD_FILES}
 WIN_RESERVED = (
     {"con", "prn", "aux", "nul"}
@@ -363,12 +366,14 @@ class GithubError(Exception):
 
 
 def _read_source_cfg() -> dict:
-    cfg = {"github_repo": "", "github_token": ""}
+    cfg = {"github_repo": DEFAULT_GITHUB_REPO, "github_token": ""}
     try:
         with open(SOURCE_FILE, encoding="utf-8-sig") as f:
             raw = json.load(f)
         if isinstance(raw, dict):
-            cfg["github_repo"] = str(raw.get("github_repo") or "").strip()
+            repo = str(raw.get("github_repo") or "").strip()
+            if repo:
+                cfg["github_repo"] = repo
             cfg["github_token"] = str(raw.get("github_token") or "").strip()
     except Exception:
         pass
@@ -420,11 +425,15 @@ async def set_update_config(request: Request):
     if not isinstance(body, dict):
         body = {}
     repo = _normalize_repo(body.get("github_repo"))
+    repo_was_empty = not repo
     if repo and not REPO_RE.match(repo):
         return JSONResponse(
             {"ok": False, "msg": "仓库格式要写成 owner/repo，例如 anomalyco/opencode"},
             status_code=400,
         )
+    if repo_was_empty:
+        # 【20261219】清空填写时恢复默认公开仓库，避免新装的副本失去更新检查。
+        repo = DEFAULT_GITHUB_REPO
     token = body.get("github_token")
     if token is None:
         token = _read_source_cfg()["github_token"]
@@ -441,7 +450,7 @@ async def set_update_config(request: Request):
         "ok": True,
         "github_repo": repo,
         "token_set": bool(token),
-        "msg": "已保存更新仓库" if repo else "已清空更新仓库",
+        "msg": ("已恢复默认更新仓库 %s" % DEFAULT_GITHUB_REPO) if repo_was_empty else "已保存更新仓库",
     }
 
 

@@ -118,6 +118,25 @@ def main():
     data_leak = [n for n in names if n.startswith("data/")]
     check("没有把 data/ 目录发出去", not data_leak, data_leak[:8])
 
+    print("\n--- 默认更新仓库兜底 ---")
+    old_source = getattr(su, "SOURCE_FILE", None)
+    tmp_src_dir = tempfile.mkdtemp(prefix="jm_su_src_")
+    try:
+        su.SOURCE_FILE = Path(tmp_src_dir) / "update_source.json"
+        cfg_missing = su._read_source_cfg()
+        check("没有 update_source.json 时默认绑定 JMINN0/JMNetDeck",
+              cfg_missing.get("github_repo") == "JMINN0/JMNetDeck" and hasattr(su, "DEFAULT_GITHUB_REPO"),
+              cfg_missing)
+        Path(su.SOURCE_FILE).write_text('{"github_repo":"some/other","github_token":"tk"}', encoding="utf-8")
+        cfg_custom = su._read_source_cfg()
+        check("本地配置了其他仓库时以配置为准",
+              cfg_custom.get("github_repo") == "some/other" and cfg_custom.get("github_token") == "tk",
+              cfg_custom)
+    finally:
+        if old_source is not None:
+            su.SOURCE_FILE = old_source
+        shutil.rmtree(tmp_src_dir, ignore_errors=True)
+
     print("\n--- EXTRA_PACKAGES 机制 ---")
     if not hasattr(su, "EXTRA_PACKAGES"):
         check("存在 EXTRA_PACKAGES 配置项", False, "以后加顶层包会漏发")
