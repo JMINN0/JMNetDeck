@@ -108,9 +108,9 @@ def _preflight_cold(cold, stage_dir: Path):
             raise ValueError("%s 校验失败" % rel)
         low = rel.lower()
         if low.endswith(".py"):
-            compile(src.read_text(encoding="utf-8"), rel, "exec")
+            compile(src.read_text(encoding="utf-8-sig"), rel, "exec")
         elif low.endswith(".json"):
-            json.loads(src.read_text(encoding="utf-8"))
+            json.loads(src.read_text(encoding="utf-8-sig"))
 
 
 def _restore_backup_entry(rel: str, backup_dir: Path, created) -> bool:
