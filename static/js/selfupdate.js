@@ -524,6 +524,8 @@
   }
   function showMainError(title, detail) {
     if (isGuest()) return;
+    window.__jmUpdatingServer = false;
+    window._serverRestarting = false;
     var el = ensureMainWidget();
     clearMainHideTimer(); mainCreepStop(); mainProgStop();
     mainWidgetState = 'error';
@@ -727,11 +729,13 @@
     var pair = versionPairHtml(oldB, tag);
     var startedWithIntent = !!pendingInstallMode;
     showMainProgress('正在下载更新', pair, 1, true);
+    mainCreepStart(12);
     syncModalActions();
     preparePromise = downloadAndStageRelease(d, function (ev) {
       if (!autoBusy) return;
       if (ev && ev.phase === 'extract') {
         var p = Math.max(82, Math.min(99, Number(ev.percent) || 82));
+        mainCreepStop();
         setMainProgressText('正在校验更新包', pair, '正在解压并校验文件，请稍候…');
         mainProgSetTarget(p);
       } else {
@@ -739,10 +743,14 @@
         setMainProgressText('正在下载更新', pair, pendingInstallMode ? (pendingInstallMode === 'now' ? '下载完成后将立即安装' : '下载完成后将设置为关闭时自动安装') : '点击可在更新界面查看详情和安装选项');
         mainProgSetTarget(p2);
       }
-    }).then(function (stage) {
-      autoBusy = false; preparePromise = null;
+    }).then(async function (stage) {
       prepared = buildPrepared(tag, oldB, d, stage);
       saveReadyMarker();
+      mainCreepStop();
+      mainProgSetTarget(100);
+      await mainProgWait(100, 1800);
+      await sleep(160);
+      autoBusy = false; preparePromise = null;
       var mode = pendingInstallMode; pendingInstallMode = null;
       if (mode) return continuePreparedFlow(mode);
       showMainReady(prepared, false);
@@ -835,6 +843,9 @@
       finishSuccessAndReload(oldB, tag);
       return;
     }
+    // 交给主界面进度环接管重启等待与刷新，暂停 app.js 的全局断线探测/密码清空刷新
+    window.__jmUpdatingServer = true;
+    window._serverRestarting = true;
     showMainProgress('正在重启服务', pair, 2, true);
     mainCreepStart(93);
     try {
