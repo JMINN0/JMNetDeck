@@ -32,7 +32,7 @@
     el.style.color = color || '#9ba3ad';
   }
 
-  async function api(path, body) {
+  async function api(path, body, timeoutMs) {
     var opt = { credentials: 'same-origin', headers: {} };
     if (body !== undefined) {
       opt.method = 'POST';
@@ -40,7 +40,8 @@
       opt.body = JSON.stringify(body);
     }
     var ctrl = new AbortController();
-    var timer = setTimeout(function () { ctrl.abort(); }, 60000);
+    var waitMs = Number(timeoutMs) > 0 ? Number(timeoutMs) : 60000;
+    var timer = setTimeout(function () { ctrl.abort(); }, waitMs);
     opt.signal = ctrl.signal;
     try {
       var r = await fetch(path, opt);
@@ -67,6 +68,207 @@
       p(d.getHours()) + ':' + p(d.getMinutes());
   }
 
+  /* ---------- 更新进度环 ---------- */
+  var ringC = 2 * Math.PI * 56;
+  var prog = { cur: 0, target: 0, raf: 0, active: false, lastTs: 0, waiters: [], creep: 0 };
+  var progressBusy = false;
+  var progressPctShown = -1;
+
+  function sleep(ms) { return new Promise(function (resolve) { setTimeout(resolve, ms); }); }
+
+  function setCloseLocked(locked) {
+    var c = $('jmUpdClose');
+    if (c) c.classList.toggle('locked', !!locked);
+  }
+
+  function stopProgressCreep() {
+    if (prog.creep) { clearInterval(prog.creep); prog.creep = 0; }
+  }
+
+  function startProgressCreep(cap) {
+    stopProgressCreep();
+    var limit = Math.max(0, Math.min(100, Number(cap) || 0));
+    prog.creep = setInterval(function () {
+      if (!progressBusy || !$('jmUpdProgress')) return;
+      if (prog.target >= limit) return;
+      setProgressTarget(Math.min(limit, prog.target + Math.max(0.35, (limit - prog.target) * 0.075)));
+    }, 160);
+  }
+
+  function applyProgressUI(pct) {
+    var bar = $('jmUpdRingBar');
+    var num = $('jmUpdPct');
+    pct = Math.max(0, Math.min(100, pct));
+    if (bar) bar.setAttribute('stroke-dashoffset', (ringC * (1 - pct / 100)).toFixed(3));
+    var shown = pct >= 99.995 ? 100 : Math.floor(pct + 0.0001);
+    if (num && shown !== progressPctShown) {
+      progressPctShown = shown;
+      num.textContent = String(shown);
+    }
+  }
+
+  function flushProgressWaiters() {
+    var list = prog.waiters;
+    prog.waiters = [];
+    list.forEach(function (fn) {
+      try { fn(); } catch (e) {}
+    });
+  }
+
+  function progressTick(ts) {
+    if (!prog.active) return;
+    if (!prog.lastTs) prog.lastTs = ts;
+    var dt = Math.max(0, Math.min(80, ts - prog.lastTs));
+    prog.lastTs = ts;
+    var diff = prog.target - prog.cur;
+    if (Math.abs(diff) > 0.001) {
+      var step = diff * (1 - Math.exp(-dt / 130));
+      var maxStep = dt * 0.16;
+      if (step > maxStep) step = maxStep;
+      if (step < -maxStep) step = -maxStep;
+      if (Math.abs(step) > Math.abs(diff)) step = diff;
+      prog.cur += step;
+      if (Math.abs(prog.target - prog.cur) < 0.025) prog.cur = prog.target;
+      applyProgressUI(prog.cur);
+    }
+    if (Math.abs(prog.target - prog.cur) <= 0.026) {
+      prog.cur = prog.target;
+      applyProgressUI(prog.cur);
+      prog.active = false;
+      prog.raf = 0;
+      prog.lastTs = 0;
+      flushProgressWaiters();
+      return;
+    }
+    prog.raf = requestAnimationFrame(progressTick);
+  }
+
+  function startProgressLoop() {
+    if (prog.active) return;
+    prog.active = true;
+    prog.lastTs = 0;
+    prog.raf = requestAnimationFrame(progressTick);
+  }
+
+  function stopProgressAnimation() {
+    if (prog.raf) cancelAnimationFrame(prog.raf);
+    prog.raf = 0;
+    prog.active = false;
+    prog.lastTs = 0;
+    prog.waiters = [];
+  }
+
+  function setProgressText(title, sub, foot) {
+    if (title !== null && title !== undefined) {
+      var t = $('jmUpdProgTitle');
+      if (t) t.textContent = title;
+    }
+    if (sub !== null && sub !== undefined) {
+      var s = $('jmUpdProgSub');
+      if (s) s.textContent = sub;
+    }
+    if (foot !== null && foot !== undefined) {
+      var f = $('jmUpdProgFoot');
+      if (f) f.textContent = foot;
+    }
+  }
+
+  function setProgressTarget(pct) {
+    var p = Number(pct);
+    if (!isFinite(p)) return;
+    p = Math.max(0, Math.min(100, p));
+    if (p > prog.target) prog.target = p;
+    if (!$('jmUpdProgress')) return;
+    startProgressLoop();
+  }
+
+  function waitProgressAtLeast(pct, timeoutMs) {
+    pct = Math.max(0, Math.min(100, Number(pct) || 0));
+    return new Promise(function (resolve) {
+      if (!$('jmUpdProgress') || prog.cur >= pct - 0.2) return resolve(true);
+      var done = false;
+      var timer = setTimeout(function () { finish(false); }, timeoutMs || 3500);
+      function finish(v) {
+        if (done) return;
+        done = true;
+        clearTimeout(timer);
+        resolve(v);
+      }
+      prog.waiters.push(function () {
+        if (prog.cur >= pct - 0.25) finish(true);
+      });
+    });
+  }
+
+  function finishProgressBusy() {
+    stopProgressCreep();
+    stopProgressAnimation();
+    progressBusy = false;
+    busy = false;
+    setCloseLocked(false);
+  }
+
+  function renderProgress(title, sub, foot) {
+    ensureStyle();
+    stopProgressAnimation();
+    stopProgressCreep();
+    progressBusy = true;
+    busy = true;
+    setCloseLocked(true);
+    progressPctShown = -1;
+    prog.cur = 0;
+    prog.target = 0;
+    var body = $('jmUpdBody');
+    if (!body) return;
+    body.innerHTML = ''
+      + '<div class="jm-upd-progress" id="jmUpdProgress">'
+      + '  <div class="jm-upd-ringwrap">'
+      + '    <svg class="jm-upd-ring" viewBox="0 0 140 140" aria-hidden="true">'
+      + '      <defs><linearGradient id="jmUpdRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">'
+      + '        <stop offset="0%" stop-color="#22c55e"/><stop offset="55%" stop-color="#2dd4bf"/><stop offset="100%" stop-color="#38bdf8"/>'
+      + '      </linearGradient></defs>'
+      + '      <circle class="jm-upd-ring-track" cx="70" cy="70" r="56"></circle>'
+      + '      <circle id="jmUpdRingBar" class="jm-upd-ring-bar" cx="70" cy="70" r="56" transform="rotate(-90 70 70)" stroke-dasharray="' + ringC.toFixed(3) + '" stroke-dashoffset="' + ringC.toFixed(3) + '"></circle>'
+      + '    </svg>'
+      + '    <div class="jm-upd-ringcore"></div>'
+      + '    <div class="jm-upd-ringnum"><span id="jmUpdPct">0</span><small>%</small></div>'
+      + '  </div>'
+      + '  <div class="jm-upd-progress-title" id="jmUpdProgTitle"></div>'
+      + '  <div class="jm-upd-progress-sub" id="jmUpdProgSub"></div>'
+      + '  <div class="jm-upd-progress-foot" id="jmUpdProgFoot"></div>'
+      + '  <div class="jm-upd-progress-actions" id="jmUpdProgActions" style="display:none"></div>'
+      + '</div>';
+    setProgressText(title || '正在更新', sub || '', foot || '');
+    applyProgressUI(0);
+  }
+
+  function showProgressError(title, detail, btnLabel, action) {
+    stopProgressCreep();
+    window.__jmUpdatingServer = false;
+    window._serverRestarting = false;
+    var box = $('jmUpdProgress');
+    if (box) box.classList.add('err');
+    var frozen = prog.cur;
+    stopProgressAnimation();
+    prog.cur = frozen;
+    applyProgressUI(frozen);
+    setProgressText(title || '更新失败', detail || '', '');
+    progressBusy = false;
+    busy = false;
+    setCloseLocked(false);
+    var actions = $('jmUpdProgActions');
+    if (actions && btnLabel && typeof action === 'function') {
+      actions.innerHTML = '<button type="button" class="jm-upd-btn" id="jmUpdProgBack"></button>';
+      actions.style.display = 'flex';
+      var b = $('jmUpdProgBack');
+      b.textContent = btnLabel;
+      b.addEventListener('click', function () {
+        stopProgressAnimation();
+        action();
+      });
+    }
+  }
+
   /* ---------- 样式 ---------- */
   function ensureStyle() {
     if ($('jmUpdStyle')) return;
@@ -81,10 +283,13 @@
       '#jmUpdateModal .jm-upd-ver{background:#0b0e11;border:1px solid #1f262e;border-radius:8px;padding:9px 12px;' +
         'color:#d7dbe0;font-size:13px;line-height:1.6;margin-bottom:10px}',
       '#jmUpdateModal .jm-upd-link{color:#38bdf8;cursor:pointer;text-decoration:underline}',
-      '#jmUpdateModal .jm-upd-btn{border:1px solid #343b45;background:#171d24;color:#cbd5e1;border-radius:8px;' +
-        'padding:9px 14px;font-size:13px;cursor:pointer;line-height:1.2}',
-      '#jmUpdateModal .jm-upd-btn.primary{background:#22c55e;color:#07110a;border:0;font-weight:700}',
-      '#jmUpdateModal .jm-upd-btn:disabled{opacity:.5;cursor:default}',
+      '#jmUpdateModal button.jm-upd-btn{display:inline-flex !important;align-items:center !important;justify-content:center !important;' +
+        'height:32px !important;min-height:32px !important;padding:0 14px !important;line-height:1 !important;' +
+        'box-sizing:border-box !important;vertical-align:middle;white-space:nowrap;font-family:inherit !important;' +
+        'font-size:13px !important;text-align:center;border:1px solid #343b45;background:#171d24;color:#cbd5e1;' +
+        'border-radius:8px;cursor:pointer}',
+      '#jmUpdateModal button.jm-upd-btn.primary{background:#22c55e !important;color:#07110a !important;border:0 !important;font-weight:700}',
+      '#jmUpdateModal button.jm-upd-btn:disabled{opacity:.5;cursor:default}',
       '#jmUpdateModal input[type=text],#jmUpdateModal input[type=password]{width:100%;box-sizing:border-box;' +
         'background:#0b0e11;border:1px solid #343b45;color:#e8eaed;border-radius:8px;padding:9px;font-size:12.5px;' +
         'outline:none;margin-top:6px}',
@@ -103,7 +308,25 @@
         'margin-left:6px;vertical-align:1px}',
       '#jmUpdateModal .jm-upd-badge.new{background:#0f2418;border:1px solid #1f6f43;color:#7ee2a8}',
       '#jmUpdateModal .jm-upd-badge.same{background:#141a20;border:1px solid #2a3441;color:#7f8b98}',
-      '#jmUpdateModal .jm-upd-close{margin-left:auto;cursor:pointer;color:#8b95a1;font-size:20px;line-height:1}'
+      '#jmUpdateModal .jm-upd-close{margin-left:auto;cursor:pointer;color:#8b95a1;font-size:20px;line-height:1}',
+      '#jmUpdateModal .jm-upd-close.locked{opacity:.25;pointer-events:none;cursor:default}',
+      '#jmUpdateModal .jm-upd-progress{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:292px;padding:4px 4px 2px;text-align:center}',
+      '#jmUpdateModal .jm-upd-ringwrap{position:relative;width:148px;height:148px;display:flex;align-items:center;justify-content:center;margin:2px 0 14px;flex:0 0 auto}',
+      '#jmUpdateModal .jm-upd-ring{position:absolute;inset:0;width:148px;height:148px;display:block;overflow:visible}',
+      '#jmUpdateModal .jm-upd-ring-track{fill:none;stroke:#1f262e;stroke-width:9}',
+      '#jmUpdateModal .jm-upd-ring-bar{fill:none;stroke:url(#jmUpdRingGrad);stroke-width:9;stroke-linecap:round;filter:drop-shadow(0 0 7px rgba(34,197,94,.32))}',
+      '#jmUpdateModal .jm-upd-ringcore{position:absolute;inset:21px;border-radius:50%;background:radial-gradient(circle at 50% 30%,#18212a 0,#0c1014 72%);border:1px solid #1d2630;box-shadow:inset 0 1px 0 rgba(255,255,255,.04)}',
+      '#jmUpdateModal .jm-upd-ringnum{position:relative;z-index:2;display:flex;align-items:baseline;justify-content:center;color:#f1f5f9;' +
+        'font-family:Consolas,"SFMono-Regular",monospace;font-size:34px;font-weight:700;line-height:1;letter-spacing:-1px;' +
+        'font-variant-numeric:tabular-nums;text-shadow:0 0 18px rgba(34,197,94,.25)}',
+      '#jmUpdateModal .jm-upd-ringnum small{font-size:15px;font-weight:600;color:#7ee2a8;margin-left:2px;letter-spacing:0}',
+      '#jmUpdateModal .jm-upd-progress-title{font-size:14px;color:#e8eaed;font-weight:600;line-height:1.45}',
+      '#jmUpdateModal .jm-upd-progress-sub{margin-top:5px;font-size:12px;color:#8b98a5;line-height:1.6;min-height:19px;max-width:100%;word-break:break-all}',
+      '#jmUpdateModal .jm-upd-progress-foot{margin-top:9px;font-size:11.5px;color:#5f6b78;line-height:1.6;min-height:18px}',
+      '#jmUpdateModal .jm-upd-progress-actions{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin-top:12px}',
+      '#jmUpdateModal .jm-upd-progress.err .jm-upd-ring-bar{stroke:#ef4444;filter:drop-shadow(0 0 6px rgba(239,68,68,.35))}',
+      '#jmUpdateModal .jm-upd-progress.err .jm-upd-ringnum{color:#fecaca;text-shadow:none}',
+      '#jmUpdateModal .jm-upd-progress.err .jm-upd-ringnum small{color:#fca5a5}'
     ].join('');
     document.head.appendChild(st);
   }
@@ -139,9 +362,13 @@
   }
 
   function closeModal() {
+    if (progressBusy) return;
+    stopProgressAnimation();
+    stopProgressCreep();
     var m = $('jmUpdateModal');
     if (m) m.style.display = 'none';
     busy = false;
+    setCloseLocked(false);
   }
 
   function msg(text, color) {
@@ -153,6 +380,11 @@
 
   /* ---------- 主面板 ---------- */
   function renderMain() {
+    stopProgressAnimation();
+    stopProgressCreep();
+    progressBusy = false;
+    busy = false;
+    setCloseLocked(false);
     var body = $('jmUpdBody');
     if (!body) return;
     var saved = '';
@@ -322,68 +554,102 @@
   }
 
   /* ---------- 上传 zip ---------- */
+  function uploadZipWithProgress(file, onProgress) {
+    return new Promise(function (resolve, reject) {
+      var xhr = new XMLHttpRequest();
+      xhr.open('POST', '/app/update/upload', true);
+      xhr.withCredentials = true;
+      xhr.timeout = 120000;
+      xhr.upload.onprogress = function (e) {
+        if (e && e.lengthComputable && e.total > 0) {
+          try { onProgress(e.loaded / e.total); } catch (err) {}
+        }
+      };
+      xhr.onload = function () {
+        var d = {};
+        try { d = JSON.parse(xhr.responseText || '{}'); } catch (e) {}
+        resolve({ ok: xhr.status >= 200 && xhr.status < 300, status: xhr.status, data: d });
+      };
+      xhr.onerror = function () { reject(new Error('网络错误，上传中断')); };
+      xhr.ontimeout = function () { reject(new Error('上传超时')); };
+      xhr.onabort = function () { reject(new Error('上传已取消')); };
+      var fd = new FormData();
+      fd.append('file', file, file.name);
+      xhr.send(fd);
+    });
+  }
+
   async function doUpload(file) {
-    if (busy) return;
+    if (busy || progressBusy) return;
     if (file.size > 80 * 1024 * 1024) {
       msg('更新包 ' + fmtSize(file.size) + ' 超过 80MB，换一个小一点的包', '#ef4444');
       return;
     }
-    busy = true;
-    var btn = $('jmUpdUploadBtn');
-    if (btn) btn.disabled = true;
-    msg('正在上传 ' + file.name + '（' + fmtSize(file.size) + '），最大 80MB…');
-    var fd = new FormData();
-    fd.append('file', file, file.name);
+    renderProgress('正在上传更新包', file.name + ' · ' + fmtSize(file.size), '请保持页面打开，上传完成后会先校验压缩包');
+    setProgressTarget(3);
+    var lastPct = 3;
     try {
-      var r = await fetch('/app/update/upload', {
-        method: 'POST',
-        credentials: 'same-origin',
-        body: fd
+      var r = await uploadZipWithProgress(file, function (ratio) {
+        var pct = Math.max(3, Math.min(98, ratio * 98));
+        if (pct > lastPct) {
+          lastPct = pct;
+          setProgressTarget(pct);
+          setProgressText('正在上传更新包', file.name + ' · ' + fmtSize(file.size));
+        }
       });
-      var d = await r.json().catch(function () { return {}; });
-      if (!r.ok || !d.ok) {
-        msg('上传失败：' + ((d && d.msg) || ('HTTP ' + r.status)), '#ef4444');
-        busy = false;
-        if (btn) btn.disabled = false;
+      if (!r.ok || !r.data.ok) {
+        showProgressError('上传失败', (r.data && r.data.msg) || ('HTTP ' + r.status), '返回更新面板', function () { renderMain(); });
         return;
       }
-      busy = false;
-      if (btn) btn.disabled = false;
+      var d = r.data;
+      setProgressText('上传完成', '共 ' + d.file_count + ' 个文件，网页 ' + d.hot_count + ' 个，后端 ' + d.cold_count + ' 个', '正在准备预览…');
+      setProgressTarget(100);
+      await waitProgressAtLeast(100, 3500);
+      await sleep(220);
+      finishProgressBusy();
       renderReady(d);
     } catch (e) {
-      msg('上传失败：' + e, '#ef4444');
-      busy = false;
-      if (btn) btn.disabled = false;
+      showProgressError('上传失败', String((e && e.message) || e), '返回更新面板', function () { renderMain(); });
     }
   }
 
   /* ---------- 源目录暂存 ---------- */
   async function doStage() {
-    if (busy) return;
+    if (busy || progressBusy) return;
     var srcEl = $('jmUpdSrc');
     var src = (srcEl && srcEl.value || '').trim();
     if (!src) { msg('先填一个更新包目录', '#f0a35e'); return; }
     try { localStorage.setItem(LS_KEY, src); } catch (e) {}
-    busy = true;
-    msg('正在暂存…');
+    renderProgress('正在检查更新源', src, '正在读取文件并校验清单…');
+    setProgressTarget(6);
+    startProgressCreep(88);
     try {
-      var r = await api('/app/update/stage', { source: src });
+      var r = await api('/app/update/stage', { source: src }, 120000);
       if (!r.ok || !r.data.ok) {
-        msg('暂存失败：' + ((r.data && r.data.msg) || ('HTTP ' + r.status)), '#ef4444');
-        busy = false;
+        showProgressError('暂存失败', (r.data && r.data.msg) || ('HTTP ' + r.status), '返回更新面板', function () { renderMain(); });
         return;
       }
-      busy = false;
-      renderReady(r.data);
+      stopProgressCreep();
+      var d = r.data;
+      setProgressText('检查完成', '共 ' + d.file_count + ' 个文件，网页 ' + d.hot_count + ' 个，后端 ' + d.cold_count + ' 个', '正在准备预览…');
+      setProgressTarget(100);
+      await waitProgressAtLeast(100, 3500);
+      await sleep(200);
+      finishProgressBusy();
+      renderReady(d);
     } catch (e) {
-      msg('暂存失败：' + e, '#ef4444');
-      busy = false;
+      showProgressError('暂存失败', String((e && e.message) || e), '返回更新面板', function () { renderMain(); });
     }
   }
 
   function renderReady(stage) {
     var body = $('jmUpdBody');
     if (!body) return;
+    stopProgressAnimation();
+    stopProgressCreep();
+    progressBusy = false;
+    busy = false;
+    setCloseLocked(false);
     body.innerHTML = ''
       + '<div style="margin-bottom:8px;color:#22c55e">已暂存：<b style="color:#e8eaed">' + esc(stage.build) + '</b></div>'
       + '<div style="margin-bottom:8px">共 ' + stage.file_count + ' 个文件（' + fmtSize(stage.total_bytes) + '）'
@@ -401,32 +667,43 @@
   }
 
   async function doApply() {
-    if (busy) return;
-    busy = true;
-    msg('正在应用…');
+    if (busy || progressBusy) return;
+    renderProgress('正在应用更新', '替换网页资源并整理后端更新…', '请保持页面打开');
+    setProgressTarget(10);
+    startProgressCreep(86);
     try {
-      var r = await api('/app/update/apply', {});
+      var r = await api('/app/update/apply', {}, 120000);
       if (!r.ok || !r.data.ok) {
-        msg('应用失败：' + ((r.data && r.data.msg) || ('HTTP ' + r.status)), '#ef4444');
-        busy = false;
+        showProgressError('应用失败', (r.data && r.data.msg) || ('HTTP ' + r.status), '返回更新面板', function () { renderMain(); });
         return;
       }
+      stopProgressCreep();
       var needRestart = !!r.data.need_restart;
+      setProgressText('应用完成', needRestart ? '网页文件已更新，后端文件等待重启生效' : '网页文件已更新，马上刷新页面', '');
+      setProgressTarget(100);
+      await waitProgressAtLeast(100, 3500);
+      await sleep(260);
+      finishProgressBusy();
       if (!needRestart) {
-        msg('网页文件已更新，页面即将刷新…', '#22c55e');
-        setTimeout(function () { location.reload(); }, 900);
+        setProgressText('更新完成', '正在刷新页面…', '');
+        await sleep(320);
+        location.reload();
         return;
       }
       renderRestartStep(r.data);
     } catch (e) {
-      msg('应用失败：' + e, '#ef4444');
-      busy = false;
+      showProgressError('应用失败', String((e && e.message) || e), '返回更新面板', function () { renderMain(); });
     }
   }
 
   function renderRestartStep(data) {
     var body = $('jmUpdBody');
     if (!body) return;
+    stopProgressAnimation();
+    stopProgressCreep();
+    progressBusy = false;
+    busy = false;
+    setCloseLocked(false);
     body.innerHTML = ''
       + '<div style="color:#22c55e;margin-bottom:8px">网页文件已更新。</div>'
       + '<div style="margin-bottom:8px">这次还有 ' + (data.cold_files || []).length + ' 个后端文件，要重启服务才生效：</div>'
@@ -448,25 +725,29 @@
   }
 
   async function doRestart() {
-    if (busy === 'restarting') return;
+    if (busy === 'restarting' || progressBusy) return;
     busy = 'restarting';
-    msg('正在重启服务，请不要关页面…', '#f0a35e');
-    var btn = $('jmUpdRestart');
-    if (btn) { btn.disabled = true; btn.style.opacity = '0.5'; }
+    // 交给进度环等待重启完成并刷新，先让 app.js 的全局断线监控停下
+    window.__jmUpdatingServer = true;
+    window._serverRestarting = true;
+    renderProgress('正在重启服务', '正在请求后端重启…', '大约需要几秒，期间不用操作，页面会自己回来');
+    setProgressTarget(6);
     try {
-      var before = await api('/app/version');
-      var oldBoot = (before.data && before.data.boot_id) || '';
-      var r = await api('/app/update/restart', {});
+      var before = await api('/app/version', undefined, 8000);
+      var oldBoot = (before && before.data && before.data.boot_id) || '';
+      setProgressText('正在重启服务', '正在关闭旧的后端进程…', '');
+      setProgressTarget(18);
+      var r = await api('/app/update/restart', {}, 30000);
       if (!r.ok || !r.data.ok) {
-        msg('重启请求失败：' + ((r.data && r.data.msg) || ('HTTP ' + r.status)), '#ef4444');
-        busy = false;
-        if (btn) { btn.disabled = false; btn.style.opacity = '1'; }
+        showProgressError('重启请求失败', (r.data && r.data.msg) || ('HTTP ' + r.status), '返回更新面板', function () { renderMain(); });
         return;
       }
+      setProgressText('正在重启服务', '服务重启中，正在等待新进程就绪…', '');
+      setProgressTarget(28);
+      startProgressCreep(93);
       pollReboot(oldBoot);
     } catch (e) {
-      msg('重启请求失败：' + e, '#ef4444');
-      busy = false;
+      showProgressError('重启请求失败', String((e && e.message) || e), '返回更新面板', function () { renderMain(); });
     }
   }
 
@@ -475,25 +756,36 @@
     var hits = 0;
     var tick = async function () {
       if (Date.now() - started > 120000) {
-        msg('等了两分钟还没回来，服务可能没起来。看 server.log 或手动启动一次。', '#ef4444');
-        busy = false;
+        showProgressError('重启超时', '等了两分钟服务还没回来。请检查服务日志，或手动重新打开工具箱。', '返回更新面板', function () { renderMain(); });
         return;
       }
       try {
-        var r = await api('/app/version');
+        var r = await api('/app/version', undefined, 1500);
         var d = r.data || {};
         if (r.ok && d.boot_id && d.boot_id !== oldBoot) {
           hits++;
           if (hits >= 2) {
-            msg('已经起来了，正在刷新…', '#22c55e');
-            setTimeout(function () { location.reload(); }, 500);
+            stopProgressCreep();
+            setProgressText('更新完成', '服务已重新启动，正在刷新页面…', '');
+            setProgressTarget(100);
+            await waitProgressAtLeast(100, 3500);
+            await sleep(350);
+            // 重启后后端会按现有策略清空访问密码；清掉旧的验证缓存，避免新页面再触发一次自动刷新
+            try {
+              localStorage.removeItem('jm_chat_unread_boot');
+              sessionStorage.removeItem('jm_pwd');
+              sessionStorage.removeItem('jm_verified');
+            } catch (e) {}
+            location.reload();
             return;
           }
+          setProgressTarget(Math.max(prog.target, 86));
+          setProgressText('服务已就绪', '正在确认新版本，马上刷新页面…', '');
         }
       } catch (e) {}
-      setTimeout(tick, 1200);
+      setTimeout(tick, 500);
     };
-    setTimeout(tick, 2500);
+    setTimeout(tick, 500);
   }
 
   /* ---------- 版本徽章：绑定 GitHub Release 更新提示 ---------- */

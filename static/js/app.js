@@ -38,6 +38,8 @@
     }
 
     function startResurrectionProbe() {
+        // 【20261219】自更新重启期间由更新进度环接管等待和刷新，避免全局监控提前刷新打断进度。
+        if (window.__jmUpdatingServer) { isServerDead = false; return; }
         if (isServerDead) return;
         isServerDead = true;
         probeAttempts = 0;
@@ -59,10 +61,12 @@
     }
 
     function startServerDeadLoop() {
+        if (window.__jmUpdatingServer) return;
         if (document.getElementById('serverDeadOverlay')) return;
         showServerDeadOverlay();
         console.warn("[全局监控] 服务器无响应,进入复活探测...");
         resurrectionProbeId = setInterval(async () => {
+            if (window.__jmUpdatingServer) return;
             probeAttempts++;
             if (probeAttempts > 60) {
                 clearInterval(resurrectionProbeId);
@@ -1054,6 +1058,8 @@ let pendingChat = "";
 
     // 检查密码状态(先检查黑名单)
     async function checkPasswordStatus() {
+        // 【20261219】自更新重启期间暂停状态轮询，避免重启后密码清空的清缓存刷新抢在进度环前面。
+        if (window.__jmUpdatingServer) return;
         // 【20261218 提速】封禁状态由心跳统一检查；密码状态轮询不再每 5 秒重复拉网络信息+心跳。
         try {
             const r = await fetch('/transfer/password_status');
@@ -1892,6 +1898,7 @@ let pendingChat = "";
                     return;
                 }
                 if (d.type === 'server_restart') {
+                    if (window.__jmUpdatingServer) { window._serverRestarting = true; return; }
                     window._serverRestarting = true;
                     _chatUnreadClearAll();
                     try { localStorage.removeItem('jm_chat_unread_boot'); } catch (e) {}
