@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env python3
+#!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
 JMNetDeck - 前台检修与进程握手 v2（体检+自动修补+计时）
@@ -177,8 +177,12 @@ def read_port_file():
 def _probe_is_jm_service(port):
     """标识探测：请求公开接口 password_status，能返回 password_set 字段=本项目服务"""
     try:
+        # 【20261219 提速】等待启动的轮询里，端口还没监听时不做注定失败的 HTTP 请求，
+        # 避免每轮被连接超时拖慢；服务一监听就能立刻探测成功。
+        if not (_probe_tcp("127.0.0.1", LOCAL_HTTP_PORT) or _probe_tcp("::1", LOCAL_HTTP_PORT) or _probe_tcp("127.0.0.1", port)):
+            return False
         import urllib.request as _ur
-        with _ur.urlopen(f"{local_http_base(port)}/transfer/password_status", timeout=2) as r:
+        with _ur.urlopen(f"{local_http_base(port)}/transfer/password_status", timeout=0.8) as r:
             body = r.read(400).decode("utf-8", "ignore")
             return ('"password_set"' in body)
     except Exception:
@@ -215,11 +219,21 @@ def check_port_occupancy():
     t0 = time.time()
     port_file = read_port_file()
     target = port_file or DEFAULT_PORT
+    # 【20261219 提速】Windows 上对未监听的本地端口 connect_ex 会等满超时（实测 300ms）。
+    # 直接尝试 bind 目标端口：能绑上就是空闲（约 1ms），失败再走原来的识别逻辑。
     s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    s.settimeout(0.3)
-    busy = (s.connect_ex(("127.0.0.1", target)) == 0)
-    s.close()
-    if not busy:
+    free_now = False
+    try:
+        s.bind(("127.0.0.1", target))
+        free_now = True
+    except OSError:
+        free_now = False
+    finally:
+        try:
+            s.close()
+        except Exception:
+            pass
+    if free_now:
         record("端口检查", "OK", f"{target} 空闲", int((time.time() - t0) * 1000))
         return "free"
     if _probe_is_jm_service(target):
@@ -337,8 +351,10 @@ def check_deps_online():
         with open(probe_cache, encoding="utf-8") as f:
             parts = f.read().strip().split("\n")
         if len(parts) >= 2 and parts[1] == probe_sig:
-            if time.time() - float(parts[0]) < 12 * 3600:
-                return True, "全部就绪（12 小时内已验证，跳过导入抽检）", int((time.time() - t0) * 1000)
+            # 【20261219 提速】签名已包含 requirements 与自带 Python 的 mtime/size，
+            # 依赖没变就无需每 12 小时重跑 1.5 秒的导入子进程；延长到 7 天。
+            if time.time() - float(parts[0]) < 7 * 24 * 3600:
+                return True, "全部就绪（7 天内已验证，跳过导入抽检）", int((time.time() - t0) * 1000)
     except Exception:
         pass
     try:
@@ -477,6 +493,9 @@ def start_backend():
             pass
     env = dict(os.environ)
     env["JM_BOOT_WATCH"] = "1"   # 告知托盘：本次由自检窗口负责开浏览器，托盘不要重复开
+    # 【20261219 提速】boot_check 已确认服务没在健康运行；托盘不用再花 ~0.8s 探活失败，
+    # 直接进入拉起 launcher 的流程。
+    env["JM_SKIP_SERVER_PROBE"] = "1"
     subprocess.Popen([PYW, os.path.join(base_dir, "tray_app.py")],
                      creationflags=CREATE_NO_WINDOW, cwd=base_dir, env=env)
     print(f"[{COLOR_YELLOW}STARTING{COLOR_RESET}] 正在启动底层引擎...")
@@ -514,11 +533,16 @@ def local_http_base(port):
 
 
 def _probe_tcp(host, port, timeout=0.3):
+    """判断 host:port 是否已有监听。用 bind 探测：监听中的端口绑定会立刻失败，
+    空闲端口能绑上；比 connect_ex 在 Windows 闭端口上白等 300ms 快两个数量级。"""
     fam = socket.AF_INET6 if ":" in host else socket.AF_INET
     s = socket.socket(fam, socket.SOCK_STREAM)
     try:
-        s.settimeout(timeout)
-        return s.connect_ex((host, port)) == 0
+        s.bind((host, port))
+        return False
+    except OSError as e:
+        # 只有“地址已被占用”才算监听；IPv6 被禁用等其它错误按未监听处理
+        return getattr(e, "winerror", None) == 10048 or getattr(e, "errno", None) in (48, 98, 10048)
     except Exception:
         return False
     finally:

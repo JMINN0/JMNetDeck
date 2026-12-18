@@ -1672,20 +1672,14 @@
             var dx = (o.x + cur.x) - n.x;
             var dyFromCur = (o.y + cur.y) - n.y;
             var dist = Math.sqrt(dx * dx + dyFromCur * dyFromCur);
-            // 跨整行的大位移直接落到新位置，不做横穿其它卡片的长距离飞行；只让同列/小幅位移平滑滑动
-            if (dist > 420) {
-                if (el._jmCardFlip) {
-                    try { el._jmCardFlip.cancel(); } catch (e) {}
-                    el._jmCardFlip = null;
-                }
-                return;
-            }
             try {
                 if (el._jmCardFlip) {
                     try { el._jmCardFlip.cancel(); } catch (e) {}
                 }
                 // 用独立 translate 属性做位移动画，不覆盖卡片 hover 的 transform: translateY(-2px)
-                var dur = Math.round(Math.max(220, Math.min(380, 200 + dist * 0.45)));
+                // 换到下一行/上一行的大位移（400–900px）也播放完整轨迹，不再直接落位瞬移；
+                // 时间随距离增加，旧版 280–660ms 的缓动节奏在实拍拼图里看起来最连贯。
+                var dur = Math.round(Math.max(280, Math.min(660, 240 + dist * 0.56)));
                 var anim = el.animate(
                     [{ translate: dx.toFixed(2) + 'px ' + dyFromCur.toFixed(2) + 'px' }, { translate: '0px 0px' }],
                     { duration: dur, easing: 'cubic-bezier(.37,0,.63,1)' }

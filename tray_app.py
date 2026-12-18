@@ -306,7 +306,28 @@ def kill_all_jm(wait=1.5, include_boot=False):
         except Exception:
             pass
     if wait and killed:
-        time.sleep(wait)
+        # 【20261219 提速】taskkill /f 返回时进程通常已经退出；只在进程仍存活时小步等待，
+        # 不再固定睡满 1 秒。最长仍不超过原来的 wait。
+        try:
+            import psutil as _ps
+        except Exception:
+            _ps = None
+        if _ps is None:
+            time.sleep(wait)
+        else:
+            deadline = time.time() + float(wait)
+            while time.time() < deadline:
+                alive = False
+                for _pid in killed:
+                    try:
+                        if _ps.pid_exists(_pid) and _ps.Process(_pid).is_running():
+                            alive = True
+                            break
+                    except Exception:
+                        pass
+                if not alive:
+                    break
+                time.sleep(0.05)
     return killed
 
 def release_lock():
@@ -1069,7 +1090,12 @@ def run_tray():
         return
 
     # 检测服务器是否已运行
-    server_already_running = check_server()
+    # 【20261219 提速】boot_check 冷启动路径已确认没有健康服务，并传 JM_SKIP_SERVER_PROBE=1；
+    # 这里直接当作“未运行”，省掉一次注定失败的探活（约 0.8 秒）。
+    if os.environ.get("JM_SKIP_SERVER_PROBE") == "1":
+        server_already_running = False
+    else:
+        server_already_running = check_server()
     _boot_mark("server_probe_done")
     
     if not server_already_running:

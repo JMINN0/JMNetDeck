@@ -2485,7 +2485,7 @@ async def async_check_device_radar(test_id="radar", progress_callback=None):
         if local_ip and local_netmask:
             try:
                 net = ipaddress.IPv4Network(f"{local_ip}/{local_netmask}", strict=False)
-                all_hosts = [str(ip) for ip in net.hosts()]  # 包含 192.168.1.x + 192.168.2.x
+                all_hosts = [str(ip) for ip in net.hosts()]  # 列出网段内所有主机地址
                 if progress_callback:
                     await progress_callback(10, f"全网段唤醒:共{len(all_hosts)}个IP...")
             except Exception:

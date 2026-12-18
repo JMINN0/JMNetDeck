@@ -515,6 +515,7 @@
   var monCfg = null;
   var monLast = null;
   var monCfgAt = 0;
+  var lastMonSig = '';
 
   function monDecimals() {
     var d = Number(monCfg && monCfg.decimals);
@@ -608,6 +609,13 @@
     var cfg = monCfg || {};
     var list = (cfg.items && cfg.items.length) ? cfg.items : [];
     var rows = Math.max(1, Math.min(2, Number(cfg.rows) || 1));
+    // 【20261219 降耗】数值和配置签名没变化时不重建整条 DOM；变化了才重建
+    var sig = rows + '|' + (cfg.font_size || '') + '|' + (cfg.font_scale || '') + '|' + list.map(function (it) {
+      if (!it) return '';
+      return [it.key || '', it.row || 0, it.size || 0, it.color || '', it.color_custom ? 1 : 0].join(':') + '=' + monText(it.key, d);
+    }).join(',');
+    if (sig === lastMonSig && el.firstChild) return;
+    lastMonSig = sig;
     var lines = [];
     var r;
     for (r = 0; r < rows; r++) lines.push([]);
@@ -646,6 +654,7 @@
     return api('/app/taskbar').then(function (r) {
       if (r.ok && r.data && r.data.ok && r.data.config) {
         monCfg = r.data.config;
+        lastMonSig = '';
         renderMon(monLast || {});
       }
     }).catch(function () {});
@@ -659,7 +668,8 @@
       if (document.body.classList.contains('jm-guest')) return;
       var interval = Math.max(500, Math.min(5000, Number((monCfg || {}).interval_ms) || 1000));
       // 20261215：页面在后台时不采样，5 秒后再看一次；省掉看不见的刷新。
-      if (document.hidden) { setTimeout(tick, Math.max(interval, 5000)); return; }
+      // 20261219：被其它窗口完全遮挡（新壳的 __jmFrozen）时同理暂停。
+      if (document.hidden || window.__jmFrozen) { setTimeout(tick, Math.max(interval, 5000)); return; }
       try {
         var r = await api('/app/sysmon');
         var d = r.data || {};
@@ -673,7 +683,7 @@
         }
       } catch (e) {}
       // 20261215：配置只同步给别人改任务的场景，1.5 秒太勤，改成 10 秒。
-      if (Date.now() - monCfgAt > 10000) loadMonCfg();
+      if (Date.now() - monCfgAt > 30000) loadMonCfg();
       setTimeout(tick, interval);
     };
     loadMonCfg().then(function () { setTimeout(tick, 250); });
@@ -686,5 +696,5 @@
   }
   setTimeout(bindBadge, 1500);
   // 访客视图没有顶部版本条/监控条，别去轮询 /app/sysmon 和 /app/taskbar
-  if (!document.body.classList.contains('jm-guest')) setTimeout(startMonitor, 2000);
+  if (!document.body.classList.contains('jm-guest')) setTimeout(startMonitor, 250);
 })();

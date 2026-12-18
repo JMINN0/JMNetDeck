@@ -414,7 +414,7 @@
             border-radius: inherit;
             border: 2px solid #eab308;
             pointer-events: none;
-            animation: jmHealthBlink 1.6s ease-in-out infinite;
+            opacity: .72;
         }
         #netDiagSection.jm-health-orange::before { border-color: #f97316; }
         #netDiagSection.jm-health-bad::before { border-color: #ef4444; }
@@ -3252,17 +3252,13 @@
         setTimeout(jmRefreshExternal, 800);
     }
     </script>
-<script src="/static/js/app.js?v=20261218-u5"></script>
+<script src="/static/js/app.js?v=20261219-u6"></script>
 <script src="/static/js/server_health.js?v=20261217-m1"></script>
-<script src="/static/js/vps_diag.js?v=20261124-10"></script>
 <script src="/static/js/ont_panel.js?v=20261217-m1"></script>
-<script src="/static/js/selfupdate.js?v=20261215-12"></script>
-<script src="/static/js/taskbar_card.js?v=20261218-h5"></script>
+<script src="/static/js/taskbar_card.js?v=20261219-h6"></script>
     <script src="/static/js/app-overlays.js?v=20261023-0055"></script>
-    <script src="/static/js/preview_cards.js?v=20261218-c8"></script>
-    <script src="/static/js/file_preview.js?v=20261218-u1"></script>
-<script src="/static/js/key_active.js?v=20261217-m1"></script>
-    <div class="jm-zoom-overlay" id="jmZoomOverlay" aria-hidden="true"></div>
+    <script src="/static/js/preview_cards.js?v=20261219-c9"></script>
+        <div class="jm-zoom-overlay" id="jmZoomOverlay" aria-hidden="true"></div>
     <button type="button" class="jm-zoom-close" id="jmZoomClose" aria-label="关闭放大卡片">×</button>
     <button type="button" id="jmZoomToBottom" aria-label="滚到最下面">↓</button>
     <script>
@@ -3586,10 +3582,19 @@
                 var mo = new MutationObserver(updateDownloadFold);
                 var liveBox = document.getElementById('liveDownload');
                 if (liveBox) mo.observe(liveBox, { childList: true, subtree: true, characterData: true });
-                setInterval(updateDownloadFold, 2000);
+                scheduleDownloadFold(250);
             }
         }
         var _jmFoldBusy = false;
+        var _jmFoldTimer = null;
+        function scheduleDownloadFold(ms) {
+            if (_jmFoldTimer) { clearTimeout(_jmFoldTimer); _jmFoldTimer = null; }
+            _jmFoldTimer = setTimeout(function () {
+                _jmFoldTimer = null;
+                if (document.hidden) { scheduleDownloadFold(15000); return; }
+                updateDownloadFold();
+            }, ms);
+        }
         function updateDownloadFold() {
             if (document.body.classList.contains('jm-guest')) return;
             var meta = document.getElementById('jmDownloadMeta');
@@ -3609,7 +3614,12 @@
                 meta.textContent = tasks.length ? (tasks.length + ' 个任务') : '没有下载任务';
                 bar.style.width = pct.toFixed(1) + '%';
                 var box = document.getElementById('jmDownloadTasks');
-                if (box) {
+                var sig = tasks.map(function (t) {
+                    return [t.filename || t.url || '', t.status || '', Math.round(Number(t.percent) || 0), Number(t.total) || 0, Number(t.downloaded) || 0].join(':');
+                }).join('|');
+                var activeTask = tasks.some(function (t) { return t.status === 'downloading' || t.status === 'queued'; });
+                if (box && box._jmSig !== sig) {
+                    box._jmSig = sig;
                     box.innerHTML = '';
                     if (!tasks.length) {
                         box.innerHTML = '<div class="jm-dl-empty">没有下载任务</div>';
@@ -3633,8 +3643,12 @@
                     }
                 }
                 _jmFoldBusy = false;
-            }).catch(function () { _jmFoldBusy = false; });
+                scheduleDownloadFold(activeTask ? 2000 : 8000);
+            }).catch(function () { _jmFoldBusy = false; scheduleDownloadFold(8000); });
         }
+        document.addEventListener('visibilitychange', function () {
+            if (!document.hidden && !document.body.classList.contains('jm-guest')) updateDownloadFold();
+        });
         if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mergeDownloader);
         else mergeDownloader();
         setTimeout(mergeDownloader, 1200);
@@ -7028,6 +7042,37 @@ body:not(.jm-role-host):not(.jm-role-admin) .main-grid > .jm-home-topbar { displ
   padding: 0 !important;
 }
 </style>
+<script>
+/* 【20261219 提速】首帧先把主界面画出来；这三个独立模块等 load 后浏览器空闲时按顺序加载，
+   不再阻塞首屏解析/布局/首帧。file_preview.js 加载后会自行 init()，其余模块各自挂 DOMContentLoaded 或立即执行。 */
+(function () {
+  var mods = [
+    ['selfupdate.js', '20261219-s1'],
+    ['file_preview.js', '20261218-u1'],
+    ['key_active.js', '20261217-m1']
+  ];
+  var started = false;
+  function run() {
+    if (started) return;
+    started = true;
+    (function next() {
+      if (!mods.length) return;
+      var m = mods.shift();
+      var s = document.createElement('script');
+      s.src = '/static/js/' + m[0] + '?v=' + m[1];
+      s.async = false;
+      s.onload = s.onerror = function () { setTimeout(next, 20); };
+      document.body.appendChild(s);
+    })();
+  }
+  function idle() {
+    if (window.requestIdleCallback) requestIdleCallback(run, { timeout: 350 });
+    else setTimeout(run, 30);
+  }
+  if (document.readyState === 'complete') idle();
+  else window.addEventListener('load', idle, { once: true });
+})();
+</script>
 </body>
 </html>
 

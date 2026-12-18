@@ -59,6 +59,19 @@
       '#jmHwMonitorBlock .jm-hw-mon-msg[data-kind="err"]{color:#f87171}',
       '#jmHwMonitorBlock.jm-hw-off #jmHwMonSettings{display:none!important}',
       '#jmHwMonitorBlock .jm-hw-mon-settings[hidden]{display:none!important}',
+      /* 标题是弹性项：文字必须自己截断，不能溢出画到开关上 */
+      '#jmHwMonitorBlock .jm-hw-mon-title{min-width:0;flex:0 1 auto;overflow:hidden}',
+      '#jmHwMonitorBlock .jm-hw-mon-title i{flex:0 0 auto}',
+      '#jmHwMonitorBlock .jm-hw-mon-title-text{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}',
+      '#jmHwMonitorBlock .jm-hw-mon-row.jm-hw-tight .jm-hw-mon-title-text{display:none}',
+      '#jmHwMonitorBlock .jm-hw-mon-row.jm-hw-tight .jm-hw-mon-title{flex:0 0 auto;overflow:visible;gap:0!important}',
+      '#jmHwMonitorBlock .jm-hw-mon-row.jm-hw-tight .jm-hw-mon-settings{height:20px!important;min-height:20px!important;line-height:18px!important;padding:0 4px!important;font-size:10px!important;gap:2px!important}',
+      '#jmHwMonitorBlock .jm-hw-mon-row.jm-hw-tight .jm-hw-mon-stutter{height:20px!important;min-height:20px!important;line-height:18px!important;padding:0 4px!important;font-size:10px!important;gap:2px!important}',
+      '#jmHwMonitorBlock .jm-hw-mon-row.jm-hw-tight .jm-hw-mon-settings i,#jmHwMonitorBlock .jm-hw-mon-row.jm-hw-tight .jm-hw-mon-stutter i{font-size:9px!important}',
+      '.main-grid .jm-home-card:not(.jm-zoomed):not(.cinema-expanded):not(.chat-expanded) #jmHwMonitorBlock .jm-hw-mon-row.jm-hw-tight{gap:3px!important}',
+      '.main-grid .jm-home-card:not(.jm-zoomed):not(.cinema-expanded):not(.chat-expanded) #jmHwMonitorBlock .jm-hw-mon-row.jm-hw-tight .jm-hw-mon-settings{height:20px!important;min-height:20px!important;line-height:18px!important;padding:0 4px!important;font-size:10px!important;gap:2px!important}',
+      '.main-grid .jm-home-card:not(.jm-zoomed):not(.cinema-expanded):not(.chat-expanded) #jmHwMonitorBlock .jm-hw-mon-row.jm-hw-tight .jm-hw-mon-stutter{height:20px!important;min-height:20px!important;line-height:18px!important;padding:0 4px!important;font-size:10px!important;gap:2px!important}',
+      '.main-grid .jm-home-card:not(.jm-zoomed):not(.cinema-expanded):not(.chat-expanded) #jmHwMonitorBlock .jm-hw-mon-row.jm-hw-tight .jm-hw-mon-title i{font-size:11px!important}',
       '#jmHwMonitorBlock .jm-hw-mon-stutter{pointer-events:auto!important;cursor:pointer;flex:0 0 auto;margin:0;',
       '  display:inline-flex;align-items:center;justify-content:center;gap:4px;width:auto;',
       '  height:22px!important;min-height:22px!important;line-height:20px!important;padding:0 8px!important;',
@@ -168,6 +181,15 @@
     s.className = 'jm-hw-mon-state' + (cls ? ' ' + cls : '');
   }
 
+  function applyRowDensity() {
+    var row = document.querySelector('#jmHwMonitorBlock .jm-hw-mon-row');
+    if (!row) return;
+    var w = row.clientWidth || 0;
+    // 卡片大小滑杆拉小（180–220px 档）时收起标题文字，只留芯片图标，并收紧按钮内边距，
+    // 保证标题、开关、设置、卡顿检测四项在 158px 内也能一行完整排开，不出现文字压在开关上。
+    row.classList.toggle('jm-hw-tight', w > 0 && w < 212);
+  }
+
   function render() {
     var known = cfgLoaded && typeof cfg.enabled === 'boolean';
     var on = known ? cfg.enabled : false;
@@ -199,6 +221,7 @@
     }
     var block = $(BLOCK_ID);
     if (block) block.classList.toggle('jm-hw-off', !canSettings);
+    applyRowDensity();
   }
 
   function applyCfg(c) {
@@ -933,7 +956,7 @@
       card.className = 'card app-mini jm-embedded-block';
       card.innerHTML =
         '<div class="jm-hw-mon-row">' +
-        '  <span class="jm-hw-mon-title" title="硬件监控"><i class="fas fa-microchip"></i>硬件监控</span>' +
+        '  <span class="jm-hw-mon-title" title="硬件监控"><i class="fas fa-microchip"></i><span class="jm-hw-mon-title-text">硬件监控</span></span>' +
         '  <span id="jmHwMonState" class="jm-hw-mon-state">读取中</span>' +
         '  <label class="jm-hw-mon-switch" title="打开或关闭任务栏/全屏硬件监控">' +
         '    <input type="checkbox" id="jmHwMonEnabled" aria-label="硬件监控开关"><span>启用</span>' +
@@ -951,7 +974,13 @@
     }
     // 预览层会把卡片子元素搬进 .jm-real，这里确保附属块仍在卡片本体（收起/放大都可见）
     if (block.parentElement !== hw) hw.appendChild(block);
+    if (window.ResizeObserver && !block.__jmHwRowRO) {
+      var ro = new ResizeObserver(function () { applyRowDensity(); });
+      ro.observe(block);
+      block.__jmHwRowRO = ro;
+    }
     render();
+    applyRowDensity();
     load(true);
   }
 

@@ -1391,6 +1391,9 @@ let pendingChat = "";
     window.openPwdSettings = openPwdSettings;
 
     // 初始化
+    // 【20261219 提速】门禁检查立即执行（密码/封禁/角色）；其余数据分两批：
+    // 下一帧发首屏核心数据，浏览器空闲（最多 450ms）后再发硬件/日志/黑名单等次级数据，
+    // 先让窗口与骨架出来，重接口（硬件 PowerShell 等）不再与首帧抢主线程和后端。
     checkPasswordStatus();
     // 从 MCP/服务器页面点“总日志”过来时，直接打开首页总日志
     try {
@@ -1403,11 +1406,14 @@ let pendingChat = "";
     var _jmGuestInit = document.body.classList.contains('jm-guest') ||
         !(document.body.classList.contains('jm-role-host') || document.body.classList.contains('jm-role-admin'));
     if (!_jmGuestInit) {
-        window.loadLastScanBadge();
-        window.loadIpv6Status();
-        window.refreshAutoDiagUI();
-        // 【20260915】IPv6 结论 60 秒自愈轮询（独立定时器: 不随刷新滑条变化, 页面隐藏时暂停;
-        // 服务端单飞, 与 toggle 补偿探测不重叠。OpenClaw [63] 定案: 固定 60s, 不上滑条）
+        // DOM 预摆位/自动诊断按钮 UI 不依赖网络，立即摆好，避免卡片晚些时候跳动
+        (function() {
+            var card = document.getElementById('netInfoCard');
+            var drawer = document.getElementById('netDetail');
+            if (card && drawer) drawer.insertBefore(card, drawer.firstChild);
+        })();
+        try { window.refreshAutoDiagUI(); } catch (e) {}
+        // IPv6 结论 60 秒自愈轮询（不随刷新滑条变化，页面隐藏时暂停）
         try {
             setInterval(function() {
                 if (document.hidden) return;
@@ -1416,30 +1422,49 @@ let pendingChat = "";
         } catch (e) {}
     }
     if (typeof window.jmRefreshInit === 'function') window.jmRefreshInit();  // 定义在下方, 此处仅容错调用
-    if (!_jmGuestInit) {
-        loadNetInfo();
-        loadHardware();
-        // 网络信息卡搬进"网络详情"区域，且放在最前（JMINNO：网络信息比硬件明细重要，不许垫底）
-        (function() {
-            var card = document.getElementById('netInfoCard');
-            var drawer = document.getElementById('netDetail');
-            if (card && drawer) drawer.insertBefore(card, drawer.firstChild);
-        })();
-        loadWan();
-        loadNetDetail();
-        setInterval(loadWan, 60000);
-        loadLogs();
-        loadBlacklist();
-        loadUploadDir();
-    }
-    // 磁盘信息是访客文件传输卡和放大层都要显示的（/transfer/disk 不是管理员专用接口）
-    loadDisk();
-    loadFiles();
-    loadOnline();  // 立即加载在线用户和自己的IP
-    connectNotify();  // 连接实时通知
-    sendHeartbeat();  // 立即发送心跳（同时检查封禁，不再单独重复 POST）
     setInterval(function () { if (!document.hidden) checkPasswordStatus(); }, 5000);  // 周期检查密码状态
     setInterval(sendHeartbeat, 10000);
+
+    function _jmStartCoreData() {
+        // 第一批：身份/在线、心跳、网络状态、磁盘、文件列表等首屏可见且轻量的数据
+        try { loadOnline(); } catch (e) {}
+        try { sendHeartbeat(); } catch (e) {}
+        try { if (!_jmGuestInit) loadNetInfo(); } catch (e) {}
+        try { loadDisk(); } catch (e) {}
+        try { loadFiles(); } catch (e) {}
+        try { connectNotify(); } catch (e) {}
+    }
+    function _jmStartSecondaryData() {
+        if (_jmGuestInit) return;
+        try { if (typeof window.loadLastScanBadge === 'function') window.loadLastScanBadge(); } catch (e) {}
+        try { if (typeof window.loadIpv6Status === 'function') window.loadIpv6Status(); } catch (e) {}
+        try { loadHardware(); } catch (e) {}
+        try { loadWan(); } catch (e) {}
+        try { setInterval(function () { if (!document.hidden) loadWan(); }, 60000); } catch (e) {}
+        try { loadNetDetail(); } catch (e) {}
+        try { loadLogs(); } catch (e) {}
+        try { loadBlacklist(); } catch (e) {}
+        try { loadUploadDir(); } catch (e) {}
+    }
+    (function () {
+        var coreDone = false, secondaryDone = false;
+        function runSecondary() {
+            if (secondaryDone) return;
+            secondaryDone = true;
+            try { _jmStartSecondaryData(); } catch (e) {}
+        }
+        function runCore() {
+            if (coreDone) return;
+            coreDone = true;
+            try { _jmStartCoreData(); } catch (e) {}
+            if (window.requestIdleCallback) {
+                try { requestIdleCallback(runSecondary, { timeout: 450 }); return; } catch (e) {}
+            }
+            setTimeout(runSecondary, 160);
+        }
+        if (window.requestAnimationFrame) requestAnimationFrame(function () { setTimeout(runCore, 0); });
+        setTimeout(runCore, 80);  // 隐藏/最小化或 rAF 被节流时的兜底，只执行一次
+    })();
     // 【20260915】主界面刷新间隔（统一注册表；滑条可调；sendHeartbeat/checkPasswordStatus 不纳入）
     function _clampRefreshMs(v) {
         v = parseInt(v, 10);
@@ -3150,7 +3175,7 @@ async function loadNetInfo() {
     }
     installDownloadAttached();
     setTimeout(installDownloadAttached, 1200);
-    setInterval(installDownloadAttached, 2500);
+    setInterval(function () { if (!document.hidden) installDownloadAttached(); }, 10000);
 
     // 硬件监控附属到电脑硬件信息卡：预览层会把块搬进 .jm-real，搬回卡片本体
     function installHwMonitorAttached() {
@@ -3169,7 +3194,7 @@ async function loadNetInfo() {
     }
     installHwMonitorAttached();
     setTimeout(installHwMonitorAttached, 1200);
-    setInterval(installHwMonitorAttached, 2500);
+    setInterval(function () { if (!document.hidden) installHwMonitorAttached(); }, 10000);
 
     // 给主要卡片加一个“日志”入口；动态挂载的硬件监控卡也覆盖
     function installCardLogButtons() {
@@ -3218,7 +3243,7 @@ async function loadNetInfo() {
     }
     installCardLogButtons();
     setTimeout(installCardLogButtons, 1200);
-    setInterval(installCardLogButtons, 2500);
+    setInterval(function () { if (!document.hidden) installCardLogButtons(); }, 10000);
 
     // 【20260917 JMINNO】操作日志标签筛选
     window.applyLogFilter = function() {
@@ -3871,7 +3896,8 @@ async function loadNetInfo() {
                             try { sock.send('rtt:' + rtt); } catch (e2) {}
                         }
                     }
-                    loadOnline();
+                    // 【20261219 降耗】在线列表改为事件驱动为主，pong 最多 15 秒补刷一次，不再每 3 秒三连 GET
+                    if (!document.hidden && Date.now() - (window._lastOnlineAt || 0) > 15000) loadOnline();
                 }
                 if (d.type === 'blacklist_update') {
                     const ips = d.ips || [];
@@ -12672,8 +12698,11 @@ document.addEventListener('visibilitychange', function () {
         if (strip.title !== title) strip.title = title;
     }
 
-    setInterval(tickMon, 700);
+    // 【20261219 降耗】selfupdate.js 每秒更新完监控条后会派发 jm-sysmon 事件；收到再描边，
+    // 不再用 700ms 独立定时器空转；5 秒兜底一次防止事件漏接。
+    window.addEventListener('jm-sysmon', tickMon);
     setTimeout(tickMon, 600);
+    setInterval(function () { if (!document.hidden) tickMon(); }, 5000);
 })();
 
 // 手机软键盘弹出时按 visualViewport 缩小满屏聊天高度，保证输入框和发送键留在可见区
