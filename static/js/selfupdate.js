@@ -7,6 +7,11 @@
   var busy = false;
   var lastCheck = null;
   var savedRepo = '';
+  var badgeBuild = '';
+  var badgeUpdateTag = '';
+  var badgeCheckMsg = '';
+  var badgeCheckBusy = false;
+  var badgeCheckAt = 0;
 
   function $(id) { return document.getElementById(id); }
 
@@ -253,6 +258,7 @@
       var r = await api('/app/update/check');
       var d = r.data || {};
       lastCheck = d;
+      applyBadgeCheck(r, d);
       if (!r.ok) {
         if (latestEl) latestEl.textContent = '检查失败';
         if (box) box.innerHTML = '<div style="color:#ef4444">' + esc(d.msg || ('HTTP ' + r.status)) + '</div>';
@@ -490,6 +496,51 @@
     setTimeout(tick, 2500);
   }
 
+  /* ---------- 版本徽章：绑定 GitHub Release 更新提示 ---------- */
+  function renderBadge() {
+    var el = badge();
+    if (!el || !badgeBuild) return;
+    var base = 'v' + badgeBuild;
+    if (badgeUpdateTag) {
+      el.textContent = base + '可更新至 ' + badgeUpdateTag;
+      el.classList.add('jm-upd-avail');
+      el.style.color = '#4ade80';
+      el.style.borderColor = 'rgba(34,197,94,.55)';
+      el.style.background = 'rgba(34,197,94,.10)';
+      el.title = '当前版本 ' + badgeBuild + '，发现新版本 ' + badgeUpdateTag + '，点击查看更新信息';
+    } else {
+      el.textContent = base;
+      el.classList.remove('jm-upd-avail');
+      el.style.color = '#9ba3ad';
+      el.style.borderColor = '#1f262e';
+      el.style.background = '#12161b';
+      el.title = (badgeCheckMsg ? ('当前版本 ' + badgeBuild + ' · ' + badgeCheckMsg) : ('当前版本 ' + badgeBuild)) + '，点击检查更新';
+    }
+  }
+
+  function applyBadgeCheck(r, d) {
+    d = d || {};
+    var tag = '';
+    if (r && r.ok && d.configured && d.ok && d.has_update && d.latest) {
+      tag = String(d.latest.tag || (d.latest.version ? 'v' + d.latest.version : '')).trim();
+    }
+    badgeUpdateTag = tag;
+    badgeCheckMsg = String(d.msg || ((r && !r.ok) ? ('检查失败 HTTP ' + r.status) : '')).trim();
+    badgeCheckAt = Date.now();
+    renderBadge();
+  }
+
+  async function refreshBadgeUpdate() {
+    if (badgeCheckBusy || !badgeBuild || !badge()) return;
+    if (document.body && document.body.classList.contains('jm-guest')) return;
+    badgeCheckBusy = true;
+    try {
+      var r = await api('/app/update/check');
+      applyBadgeCheck(r, r.data || {});
+    } catch (e) {}
+    badgeCheckBusy = false;
+  }
+
   /* ---------- 绑定版本徽章 ---------- */
   function bindBadge() {
     var el = badge();
@@ -504,8 +555,18 @@
       if (!info.build) return;
       el.dataset.jmBuild = info.build;
       el.dataset.jmBoot = info.boot_id || '';
-      el.innerText = 'v' + info.build;
-      el.title = '当前版本 ' + info.build + '，点击检查更新';
+      badgeBuild = info.build;
+      renderBadge();
+      refreshBadgeUpdate();
+      if (!window.__jmUpdBadgeWatch) {
+        window.__jmUpdBadgeWatch = true;
+        // 【20261219】徽章绑定 GitHub Release：打开页面先查一次，之后每 30 分钟/回前台补查；
+        // 公开仓库不配 token，30 分钟一次远低于未认证 60 次/小时的额度。
+        setInterval(refreshBadgeUpdate, 30 * 60 * 1000);
+        document.addEventListener('visibilitychange', function () {
+          if (!document.hidden && Date.now() - badgeCheckAt > 10 * 60 * 1000) refreshBadgeUpdate();
+        });
+      }
     }).catch(function () {});
   }
 
